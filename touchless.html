@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>터치리스 폰</title>
+<style>
+:root{--bg:#0e1116;--card:#181c24;--line:#2a303c;--ink:#eef2f7;--dim:#9aa4b2;--acc:#3ee6b5;--warm:#ffb454;--hot:#ff6b81}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button,.air{font:inherit;color:inherit;cursor:pointer}
+button{background:var(--card);border:1px solid var(--line);border-radius:14px;min-height:46px;padding:10px 14px;font-weight:600;transition:transform .12s,border-color .12s,background .12s}
+.air.hov,button.hov{border-color:var(--acc);box-shadow:0 0 0 3px rgba(62,230,181,.25)}
+.air.press,button.press{transform:scale(.94);background:#20332e}
+#bar{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;background:rgba(14,17,22,.92);border-bottom:1px solid var(--line)}
+#bar h1{font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#homeBtn{min-height:40px;padding:6px 12px}
+#gest{font-size:12px;color:var(--acc);white-space:nowrap}
+#pip{width:42px;height:56px;border-radius:9px;object-fit:cover;transform:scaleX(-1);border:1px solid var(--line);background:#000}
+main{position:fixed;left:0;right:0;top:calc(max(10px,env(safe-area-inset-top)) + 66px);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px)}
+.view{position:absolute;inset:0;display:none;flex-direction:column;gap:12px;padding:4px 14px 10px;overflow:hidden}
+.view.on{display:flex}
+.row{display:flex;gap:8px}.row>button{flex:1;min-width:0;padding:10px 6px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#guide{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;gap:6px;overflow-x:auto;padding:10px 12px max(10px,env(safe-area-inset-bottom));background:rgba(14,17,22,.92);border-top:1px solid var(--line);scrollbar-width:none}
+#guide span{flex:none;font-size:12px;color:var(--dim);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 10px;white-space:nowrap}
+#guide b{color:var(--ink);font-weight:600}
+#ov{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:30}
+#toast{position:fixed;left:50%;top:44%;z-index:40;transform:translate(-50%,-50%) scale(.9);opacity:0;background:rgba(10,12,16,.88);border:1px solid var(--line);color:#fff;font-size:20px;font-weight:700;padding:14px 22px;border-radius:18px;pointer-events:none;transition:opacity .2s,transform .2s;text-align:center;max-width:86vw}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header id="bar"><button id="homeBtn" class="air" data-go="hub">홈</button><h1 id="title">터치리스 폰</h1><span id="gest">손 대기 중</span><video id="pip" playsinline muted autoplay></video></header>
+<main>
+
+<style>
+#hub .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#hub .tiles button{min-height:118px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;text-align:left;padding:14px;border-radius:20px;font-size:18px}
+#hub .tiles small{display:block;font-size:12px;font-weight:500;color:var(--dim);margin-top:2px}
+#hub .ic{width:34px;height:34px;border-radius:10px;margin-bottom:auto}
+#hub .how{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;font-size:13px;color:var(--dim)}
+#hub .how p{padding:3px 0}#hub .how b{color:var(--ink)}
+</style>
+<section id="hub" class="view on">
+ <div class="tiles">
+  <button class="air" data-go="video"><span class="ic" style="background:#ff4e5b"></span>동영상<small>재생·탐색·볼륨</small></button>
+  <button class="air" data-go="photo"><span class="ic" style="background:#4da3ff"></span>사진<small>넘기기·확대</small></button>
+  <button class="air" data-go="camera"><span class="ic" style="background:#ffb454"></span>셀카 카메라<small>손 신호로 촬영</small></button>
+  <button class="air" data-go="cook"><span class="ic" style="background:#3ee6b5"></span>요리 모드<small>레시피·타이머</small></button>
+ </div>
+ <div class="how">
+  <p><b>어디서나 쓰는 동작</b></p>
+  <p><b>엄지·검지 집기</b> 커서 아래 버튼 누르기, 집은 채로 위아래로 움직이면 스크롤</p>
+  <p><b>주먹 1초 유지</b> 홈으로 돌아가기</p>
+  <p><b>손바닥 펴고 멈추기</b> 재생·정지, 촬영, 타이머처럼 화면마다 주 기능 실행</p>
+  <p><b>손을 휙 넘기기</b> 다음·이전, 앞으로·뒤로</p>
+  <p><b>엄지 위·아래</b> 볼륨, 확대, 필터처럼 화면마다 올리기·내리기</p>
+ </div>
+</section>
+
+<style>
+#ytWrap{position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;flex:none}
+#ytWrap iframe,#yt{position:absolute;inset:0;width:100%;height:100%;border:0}
+#vInfo{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--dim)}
+#vInfo b{color:var(--ink);font-size:15px}
+#vList{display:flex;flex-direction:column;gap:8px;overflow:auto;flex:1;min-height:0}
+#vList button{text-align:left;display:flex;justify-content:space-between;gap:8px}
+#vList button.cur{border-color:var(--hot);color:#fff}
+#vAdd{display:flex;gap:8px}#vAdd input{flex:1;min-width:0;font:inherit;font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:0 12px;min-height:44px}
+</style>
+<section id="video" class="view">
+ <div id="ytWrap"><div id="yt"></div></div>
+ <div id="vInfo"><b id="vTitle">영상을 불러오는 중…</b><span id="vVol">볼륨 -</span></div>
+ <div class="row">
+  <button class="air" data-act="v-back">-10초</button><button class="air" data-act="v-play" id="vPlayBtn">재생</button><button class="air" data-act="v-fwd">+10초</button>
+  <button class="air" data-act="v-down">볼륨-</button><button class="air" data-act="v-up">볼륨+</button>
+ </div>
+ <div id="vList" class="scroll"></div>
+ <form id="vAdd"><input id="vUrl" placeholder="유튜브 링크 붙여넣기" inputmode="url"><button>추가</button></form>
+</section>
+
+<style>
+#phStage{position:relative;flex:1;min-height:0;border-radius:18px;overflow:hidden;background:#000}
+#ph{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center;transition:transform .15s}
+#ph.inL{animation:inL .35s ease-out}#ph.inR{animation:inR .35s ease-out}
+@keyframes inL{from{opacity:0;translate:40% 0}}@keyframes inR{from{opacity:0;translate:-40% 0}}
+#phCap{position:absolute;left:12px;bottom:10px;font-size:13px;background:rgba(0,0,0,.55);padding:4px 10px;border-radius:999px}
+#phDots{position:absolute;right:12px;bottom:12px;display:flex;gap:5px}#phDots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}#phDots i.on{background:#fff}
+#phFile{display:none}
+</style>
+<section id="photo" class="view">
+ <div id="phStage"><img id="ph" alt=""><span id="phCap"></span><div id="phDots"></div></div>
+ <div class="row">
+  <button class="air" data-act="p-prev">이전</button><button class="air" data-act="p-show" id="pShowBtn">자동 넘김</button><button class="air" data-act="p-next">다음</button>
+  <button class="air" data-act="p-file">내 사진</button>
+ </div>
+ <input type="file" id="phFile" accept="image/*" multiple>
+</section>
+
+<style>
+#camStage{position:relative;flex:1;min-height:0;border-radius:18px;overflow:hidden;background:#000}
+#camc{position:absolute;inset:0;width:100%;height:100%}
+#count{position:absolute;inset:0;display:grid;place-items:center;font-size:120px;font-weight:800;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.5);pointer-events:none}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#flash.on{animation:fl .5s ease-out}@keyframes fl{0%{opacity:1}100%{opacity:0}}
+#fName{position:absolute;left:12px;top:10px;font-size:13px;background:rgba(0,0,0,.55);padding:4px 10px;border-radius:999px}
+#thumbs{display:flex;gap:8px;overflow-x:auto;min-height:60px}
+#thumbs img{width:46px;height:60px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none}
+</style>
+<section id="camera" class="view">
+ <div id="camStage"><canvas id="camc"></canvas><span id="fName">기본</span><div id="count"></div><div id="flash"></div></div>
+ <div class="row"><button class="air" data-act="c-fprev">필터 ◀</button><button class="air" data-act="c-shoot" style="flex:1.4;border-color:var(--warm)">촬영</button><button class="air" data-act="c-fnext">필터 ▶</button><button class="air" data-act="c-save">저장</button></div>
+ <div id="thumbs"></div>
+</section>
+
+<style>
+#kCard{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;overflow:auto}
+#kStep{font-size:13px;color:var(--acc);font-weight:700}
+#kText{font-size:21px;line-height:1.45;font-weight:600}
+#kTimer{margin-top:auto;font-size:64px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#kTimer.run{color:var(--warm)}#kTimer.done{color:var(--hot);animation:pulse .6s infinite alternate}
+@keyframes pulse{to{opacity:.4}}
+#kBar{height:6px;border-radius:4px;background:var(--line);overflow:hidden}#kBar i{display:block;height:100%;background:var(--acc);width:0}
+#kNote{font-size:12px;color:var(--dim)}
+</style>
+<section id="cook" class="view">
+ <div id="kCard"><div id="kStep"></div><div id="kText"></div><div id="kTimer"></div><div id="kBar"><i></i></div><div id="kNote">예시 레시피: 김치볶음밥 2인분</div></div>
+ <div class="row"><button class="air" data-act="k-prev">이전 단계</button><button class="air" data-act="k-timer" id="kTimerBtn">타이머 시작</button><button class="air" data-act="k-next">다음 단계</button></div>
+</section>
+</main>
+
+<nav id="guide"></nav>
+<canvas id="ov"></canvas>
+<div id="toast"></div>
+
+<style>
+#start{position:fixed;inset:0;z-index:50;background:radial-gradient(circle at 50% 30%,#18303a,#0e1116 70%);display:grid;place-items:center;padding:24px;text-align:center}
+#start h2{font-size:30px;margin-bottom:8px}#start p{color:var(--dim);max-width:330px;margin:0 auto 18px}
+#go{background:var(--acc);color:#04251c;border:0;font-size:17px;padding:14px 34px;border-radius:999px}
+#err{margin-top:14px;color:var(--hot);font-size:13px;min-height:1em}
+</style>
+<div id="start"><div>
+ <h2>터치리스 폰</h2>
+ <p>휴대폰을 세워 두고 40~60cm 떨어져서 손 동작만으로 동영상, 사진, 셀카, 요리 레시피를 조작합니다.</p>
+ <button id="go">카메라 켜고 시작</button>
+ <p id="err"></p>
+</div></div>
+
+<script type="module">
+{
+const $=id=>document.getElementById(id),$$=s=>[...document.querySelectorAll(s)];
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const ov=$('ov'),og=ov.getContext('2d'),pip=$('pip');
+let W=0,H=0;const DPR=Math.min(2,devicePixelRatio||1);
+const resize=()=>{W=innerWidth;H=innerHeight;ov.width=W*DPR;ov.height=H*DPR;og.setTransform(DPR,0,0,DPR,0,0)};addEventListener('resize',resize);resize();
+
+/* ---------- 공통: 알림, 소리 ---------- */
+let toastT=0;
+function toast(t,ms=1100){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),ms)}
+let ac=null;
+function tone(f,d=.12,type='sine',v=.1,delay=0){if(!ac)return;const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+ g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02)}
+const tick=()=>tone(1200,.05,'sine',.06);
+function shutter(){if(!ac)return;const n=ac.sampleRate*.12,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+ const s=ac.createBufferSource(),g=ac.createGain();g.gain.value=.25;s.buffer=b;s.connect(g).connect(ac.destination);s.start()}
+
+/* ---------- 화면 전환 ---------- */
+const TITLES={hub:'터치리스 폰',video:'동영상',photo:'사진',camera:'셀카 카메라',cook:'요리 모드'};
+const GUIDES={
+ hub:[['집기','앱 열기'],['주먹 1초','홈'],['손바닥·휙·엄지','앱마다 다름']],
+ video:[['손바닥 멈춤','재생/정지'],['오른쪽 휙','10초 앞'],['왼쪽 휙','10초 뒤'],['위로 휙','다음 영상'],['아래로 휙','이전 영상'],['엄지 위/아래','볼륨'],['주먹 1초','홈']],
+ photo:[['왼쪽 휙','다음 사진'],['오른쪽 휙','이전 사진'],['두 손 집고 벌리기','확대'],['집고 끌기','확대 중 이동'],['엄지 위','확대'],['엄지 아래','원래 크기'],['손바닥 멈춤','슬라이드쇼']],
+ camera:[['V 사인','3초 뒤 촬영'],['손바닥 멈춤','3초 뒤 촬영'],['엄지 위/아래','필터 바꾸기'],['주먹 1초','홈']],
+ cook:[['왼쪽 휙','다음 단계'],['오른쪽 휙','이전 단계'],['손바닥 멈춤','타이머 시작/정지'],['엄지 위','30초 추가'],['엄지 아래','타이머 초기화']],
+};
+let cur='hub';
+function go(v){
+ if(v===cur)return;leave(cur);cur=v;
+ $$('.view').forEach(e=>e.classList.toggle('on',e.id===v));
+ $('title').textContent=TITLES[v];$('homeBtn').style.visibility=v==='hub'?'hidden':'visible';
+ $('guide').innerHTML=GUIDES[v].map(([a,b])=>`<span><b>${a}</b> ${b}</span>`).join('');
+ enter(v);
+}
+function enter(v){if(v==='video')vEnter();if(v==='photo')pRender(0);if(v==='cook')kRender()}
+function leave(v){if(v==='video'&&yt&&ytReady)try{yt.pauseVideo()}catch(e){};if(v==='photo')pStop();if(v==='camera')cCancel()}
+$('homeBtn').style.visibility='hidden';$('guide').innerHTML=GUIDES.hub.map(([a,b])=>`<span><b>${a}</b> ${b}</span>`).join('');
+
+/* ---------- 동영상(유튜브) ---------- */
+const VIDS=[{id:'aqz-KE-bpKQ',t:'Big Buck Bunny'},{id:'eRsGyueVLvQ',t:'Sintel'},{id:'R6MlUcmOul8',t:'Tears of Steel'},{id:'WhWc3b3KhnY',t:'Spring'}];
+let yt=null,ytReady=false,vi=0,ytLoading=false;
+function vEnter(){
+ vRenderList();
+ if(yt||ytLoading)return;ytLoading=true;
+ const mk=()=>{yt=new YT.Player('yt',{videoId:VIDS[0].id,playerVars:{playsinline:1,rel:0,modestbranding:1},
+  events:{onReady:()=>{ytReady=true;vUI()},onStateChange:vUI}})};
+ if(window.YT&&YT.Player)mk();else{window.onYouTubeIframeAPIReady=mk;const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';
+  s.onerror=()=>{$('vTitle').textContent='유튜브를 불러오지 못했습니다'};document.head.appendChild(s)}
+}
+function vRenderList(){$('vList').innerHTML=VIDS.map((v,i)=>`<button class="air${i===vi?' cur':''}" data-act="v-pick" data-i="${i}"><span>${esc(v.t)}</span><span>${i===vi?'지금 보는 영상':''}</span></button>`).join('')}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function vUI(){if(!ytReady)return;const st=yt.getPlayerState();$('vPlayBtn').textContent=st===1?'일시정지':'재생';
+ $('vTitle').textContent=VIDS[vi].t;$('vVol').textContent=yt.isMuted()?'음소거':'볼륨 '+yt.getVolume()}
+function vPlay(){if(!ytReady)return toast('영상 준비 중');
+ if(yt.getPlayerState()===1){yt.pauseVideo();toast('일시정지')}
+ else{yt.playVideo();toast('재생');setTimeout(()=>{ // 소리 있는 자동재생이 막히면 음소거로 재생
+  if(ytReady&&yt.getPlayerState()!==1&&yt.getPlayerState()!==3){yt.mute();yt.playVideo();toast('소리 없이 재생합니다\n화면을 한 번 탭하면 소리가 켜져요',2400);
+   addEventListener('pointerdown',()=>{try{yt.unMute();vUI()}catch(e){}},{once:true})}},1300)}}
+function vSeek(d){if(!ytReady)return;yt.seekTo(Math.max(0,yt.getCurrentTime()+d),true);toast(d>0?`+${d}초`:`${d}초`)}
+function vVol(d){if(!ytReady)return;if(yt.isMuted())yt.unMute();const v=clamp(yt.getVolume()+d,0,100);yt.setVolume(v);toast('볼륨 '+v);setTimeout(vUI,100)}
+function vPick(i){vi=(i+VIDS.length)%VIDS.length;vRenderList();if(ytReady){yt.loadVideoById(VIDS[vi].id);toast(VIDS[vi].t)}}
+$('vAdd').addEventListener('submit',e=>{e.preventDefault();const m=$('vUrl').value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
+ if(!m)return toast('유튜브 링크를 확인해 주세요');VIDS.push({id:m[1],t:'추가한 영상 '+(VIDS.length-3)});$('vUrl').value='';vPick(VIDS.length-1)});
+
+/* ---------- 사진 ---------- */
+function scene(i){
+ const c=document.createElement('canvas');c.width=720;c.height=960;const x=c.getContext('2d');let s=i*9301+49297;const r=()=>(s=(s*9301+49297)%233280)/233280;
+ const P=[['#ffb199','#ff5e8a','#3a1f4d','#ffe3a3'],['#9be7ff','#4f8dff','#1d3557','#fff'],['#fbe9a9','#cfeff7','#2f6b4f','#fff6c8'],['#0b1a2e','#1f3b5a','#0a1220','#f4f1d0'],['#ffd57e','#ff9f5a','#6b3e26','#fff1c1'],['#b9a6ff','#ffc2e2','#3b2b63','#fff']][i%6];
+ const gr=x.createLinearGradient(0,0,0,960);gr.addColorStop(0,P[0]);gr.addColorStop(1,P[1]);x.fillStyle=gr;x.fillRect(0,0,720,960);
+ if(i%6===3)for(let k=0;k<160;k++){x.fillStyle=`rgba(255,255,255,${r()*.8})`;x.fillRect(r()*720,r()*600,2,2)}
+ x.fillStyle=P[3];x.globalAlpha=.9;x.beginPath();x.arc(180+r()*360,240+r()*160,60+r()*40,0,7);x.fill();x.globalAlpha=1;
+ for(let L=0;L<3;L++){x.fillStyle=P[2];x.globalAlpha=.45+L*.27;x.beginPath();x.moveTo(0,960);let y=520+L*120+r()*60;x.lineTo(0,y);
+  for(let px=0;px<=720;px+=40){y=clamp(y+(r()-.5)*110,380+L*110,820);x.lineTo(px,y)}x.lineTo(720,960);x.fill()}
+ x.globalAlpha=1;return c.toDataURL('image/jpeg',.85);
+}
+const photos=[];['노을','맑은 하늘','초원','밤하늘','사막','보랏빛 새벽'].forEach((t,i)=>photos.push({src:null,i,t}));
+let pi=0,pz=1,ppx=0,ppy=0,pTimer=0;
+function pSrc(p){if(!p.src)p.src=scene(p.i);return p.src}
+function pRender(dir){const p=photos[pi],img=$('ph');img.src=pSrc(p);pz=1;ppx=ppy=0;pApply();
+ img.classList.remove('inL','inR');if(dir){void img.offsetWidth;img.classList.add(dir>0?'inL':'inR')}
+ $('phCap').textContent=`${p.t} · ${pi+1}/${photos.length}`;
+ $('phDots').innerHTML=photos.slice(0,10).map((_,k)=>`<i class="${k===pi?'on':''}"></i>`).join('')}
+function pApply(){$('ph').style.transform=`translate(${ppx}px,${ppy}px) scale(${pz})`}
+function pGo(d){pi=(pi+d+photos.length)%photos.length;pRender(d)}
+function pZoom(f){pz=f?clamp(pz*f,1,4):1;if(pz===1)ppx=ppy=0;pApply();toast(pz===1?'원래 크기':`${Math.round(pz*100)}%`)}
+function pShow(){if(pTimer){pStop();toast('슬라이드쇼 정지')}else{pTimer=setInterval(()=>pGo(1),3000);$('pShowBtn').textContent='넘김 정지';toast('슬라이드쇼 시작')}}
+function pStop(){clearInterval(pTimer);pTimer=0;$('pShowBtn').textContent='자동 넘김'}
+$('phFile').addEventListener('change',e=>{const fs=[...e.target.files];fs.forEach(f=>photos.unshift({src:URL.createObjectURL(f),t:f.name.slice(0,20)}));if(fs.length){pi=0;pRender(1);toast(`사진 ${fs.length}장 추가`)}});
+
+/* ---------- 셀카 카메라 ---------- */
+const FILTERS=[['기본','none'],['흑백','grayscale(1) contrast(1.1)'],['따뜻하게','sepia(.35) saturate(1.4) brightness(1.05)'],['차갑게','hue-rotate(185deg) saturate(.8) brightness(1.05)'],['빈티지','sepia(.6) contrast(.9) brightness(1.1)'],['선명하게','saturate(1.8) contrast(1.2)']];
+let fi=0,cdown=0,cdT=0,lastShot=null;
+const camc=$('camc'),cg=camc.getContext('2d');
+function cDraw(){
+ const r=camc.getBoundingClientRect();if(!r.width)return;
+ if(camc.width!==Math.round(r.width*DPR)){camc.width=r.width*DPR;camc.height=r.height*DPR}
+ drawMirror(cg,camc.width,camc.height,FILTERS[fi][1]);
+}
+function drawMirror(g,w,h,filter){const vw=pip.videoWidth,vh=pip.videoHeight;if(!vw)return;const sc=Math.max(w/vw,h/vh),dw=vw*sc,dh=vh*sc;
+ g.save();g.filter=filter;g.translate(w,0);g.scale(-1,1);g.drawImage(pip,(w-dw)/2,(h-dh)/2,dw,dh);g.restore()}
+function cFilter(d){fi=(fi+d+FILTERS.length)%FILTERS.length;$('fName').textContent=FILTERS[fi][0];toast('필터: '+FILTERS[fi][0])}
+function cShoot(){if(cdown)return;cdown=3;$('count').textContent=3;tick();
+ cdT=setInterval(()=>{cdown--;if(cdown>0){$('count').textContent=cdown;tick()}else{clearInterval(cdT);$('count').textContent='';cCapture()}},1000)}
+function cCancel(){clearInterval(cdT);cdown=0;$('count').textContent=''}
+function cCapture(){
+ const r=camc.getBoundingClientRect(),k=Math.min(2,(pip.videoHeight||720)/r.height),c=document.createElement('canvas');
+ c.width=Math.round(r.width*k);c.height=Math.round(r.height*k);drawMirror(c.getContext('2d'),c.width,c.height,FILTERS[fi][1]);
+ const src=c.toDataURL('image/jpeg',.9);lastShot=src;photos.unshift({src,t:'방금 찍은 사진'});
+ $('flash').classList.remove('on');void $('flash').offsetWidth;$('flash').classList.add('on');shutter();
+ const th=$('thumbs');const im=new Image();im.src=src;th.prepend(im);toast('찰칵! 사진 앱에 저장했어요')}
+function cSave(){if(!lastShot)return toast('먼저 사진을 찍어 주세요');const a=document.createElement('a');a.href=lastShot;a.download=`selfie-${Date.now()}.jpg`;document.body.appendChild(a);a.click();a.remove();toast('저장')}
+
+/* ---------- 요리 모드 ---------- */
+const STEPS=[
+ {t:'재료를 준비합니다. 밥 2공기, 잘게 썬 익은 김치 1컵, 대파 1/2대, 햄 100g(선택), 달걀 2개, 김치국물 3큰술, 고추장 1/2큰술, 설탕 1/2작은술, 참기름, 김가루.'},
+ {t:'팬에 식용유 2큰술을 두르고 송송 썬 대파를 중불에서 볶아 파기름을 냅니다.',s:60},
+ {t:'깍둑 썬 햄을 넣고 볶습니다.',s:60},
+ {t:'김치와 설탕을 넣고 김치가 투명해질 때까지 볶습니다.',s:180},
+ {t:'고추장과 김치국물을 넣어 섞은 뒤 밥을 넣고 고루 볶습니다.',s:120},
+ {t:'불을 끄고 참기름을 두릅니다. 다른 팬에 달걀 프라이를 합니다.',s:120},
+ {t:'그릇에 담고 달걀 프라이와 김가루를 올리면 완성입니다.'},
+];
+let ki=0,kLeft=0,kTotal=0,kRun=false,kInt=0;
+const fmt=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function kRender(){const s=STEPS[ki];$('kStep').textContent=`${ki+1} / ${STEPS.length} 단계`;$('kText').textContent=s.t;
+ if(!kRun){kTotal=kLeft=s.s||0}kUI()}
+function kUI(){const e=$('kTimer');e.textContent=kTotal?fmt(kLeft):'';e.className=kRun?'run':kTotal&&kLeft<=0?'done':'';
+ $('kBar').firstElementChild.style.width=kTotal?(100*(1-kLeft/kTotal))+'%':'0';$('kTimerBtn').textContent=kRun?'타이머 정지':'타이머 시작';
+ $('kTimerBtn').disabled=!kTotal}
+function kGo(d){const n=clamp(ki+d,0,STEPS.length-1);if(n===ki)return toast(d>0?'마지막 단계':'첫 단계');kStop();ki=n;kRender();toast(`${ki+1}단계`)}
+function kTimer(){if(!kTotal)return toast('이 단계는 타이머가 없어요');if(kRun){kStop();toast('타이머 정지')}else{if(kLeft<=0)kLeft=kTotal;kRun=true;
+ kInt=setInterval(()=>{kLeft--;if(kLeft<=0){kLeft=0;kStop();toast('시간 다 됐어요!',2000);[0,.3,.6].forEach(d=>tone(880,.2,'square',.08,d))}kUI()},1000);toast('타이머 시작')}kUI()}
+function kStop(){clearInterval(kInt);kRun=false;kUI()}
+function kAdd(s){if(!kTotal)return;kLeft+=s;kTotal=Math.max(kTotal,kLeft);kUI();toast(`+${s}초`)}
+function kReset(){if(!kTotal)return;kStop();kLeft=kTotal;kUI();toast('타이머 초기화')}
+
+/* ---------- 버튼 동작 (손으로 집어도, 손가락으로 눌러도 같은 동작) ---------- */
+const ACTS={'v-back':()=>vSeek(-10),'v-fwd':()=>vSeek(10),'v-play':vPlay,'v-up':()=>vVol(10),'v-down':()=>vVol(-10),
+ 'p-prev':()=>pGo(-1),'p-next':()=>pGo(1),'p-show':pShow,'p-file':()=>$('phFile').click(),
+ 'c-shoot':cShoot,'c-fprev':()=>cFilter(-1),'c-fnext':()=>cFilter(1),'c-save':cSave,
+ 'k-prev':()=>kGo(-1),'k-next':()=>kGo(1),'k-timer':kTimer};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-act]');if(!b)return;
+ if(b.dataset.go)go(b.dataset.go);else if(b.dataset.act==='v-pick')vPick(+b.dataset.i);else ACTS[b.dataset.act]&&ACTS[b.dataset.act]()});
+
+/* ---------- 제스처 → 화면별 동작 ---------- */
+const MAP={
+ video:{palm:vPlay,swipeR:()=>vSeek(10),swipeL:()=>vSeek(-10),swipeU:()=>vPick(vi+1),swipeD:()=>vPick(vi-1),thumbUp:()=>vVol(10),thumbDown:()=>vVol(-10)},
+ photo:{swipeL:()=>pGo(1),swipeR:()=>pGo(-1),palm:pShow,thumbUp:()=>pZoom(1.5),thumbDown:()=>pZoom(0)},
+ camera:{victory:cShoot,palm:cShoot,thumbUp:()=>cFilter(1),thumbDown:()=>cFilter(-1)},
+ cook:{swipeL:()=>kGo(1),swipeR:()=>kGo(-1),palm:kTimer,thumbUp:()=>kAdd(30),thumbDown:kReset},
+};
+let hearts=[];
+function fire(ev){
+ if(ev==='fist'){if(cur!=='hub'){go('hub');toast('홈')}return}
+ if(ev==='love'){for(let k=0;k<24;k++)hearts.push({x:hand0().x,y:hand0().y,vx:(Math.random()-.5)*8,vy:-Math.random()*8-2,l:1});toast('사랑해요');return}
+ const f=MAP[cur]&&MAP[cur][ev];if(f)f();
+}
+window.touchless={fire,go,get cur(){return cur},feed:r=>onResult(r)}; // 디버그용
+
+/* ---------- 손 추적 ---------- */
+const KNAME={Open_Palm:'손바닥',Closed_Fist:'주먹',Thumb_Up:'엄지 위',Thumb_Down:'엄지 아래',Victory:'V 사인',Pointing_Up:'검지',ILoveYou:'사랑해',None:''};
+const hs=[0,1].map(()=>({on:false,x:0,y:0,pinch:false,g:'None',lost:0,seen:false,raw:null}));
+const hand0=()=>hs.find(h=>h.on)||hs[0];
+// 카메라 화면 가운데 70%를 화면 전체로 늘려서 손을 조금만 움직여도 화면 끝까지 닿게 한다
+const GAIN=(v)=>clamp((v-.15)/.7,0,1);
+const mapPt=p=>[GAIN(1-p.x)*W,GAIN(p.y)*H];
+const dd=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function onResult(res){
+ const L=res.landmarks||[],G=res.gestures||[];hs.forEach(h=>h.seen=false);
+ L.forEach((lm,k)=>{
+  const[cx,cy]=mapPt({x:(lm[4].x+lm[8].x)/2,y:(lm[4].y+lm[8].y)/2});
+  const h=hs.filter(h=>!h.seen).sort((a,b)=>(a.on?Math.hypot(a.x-cx,a.y-cy):1e9)-(b.on?Math.hypot(b.x-cx,b.y-cy):1e9))[0];if(!h)return;
+  h.seen=true;if(!h.on){h.x=cx;h.y=cy}h.on=true;h.lost=0;h.x+=(cx-h.x)*.45;h.y+=(cy-h.y)*.45;
+  const r=dd(lm[4],lm[8])/(dd(lm[0],lm[5])+1e-6);h.pinch=h.pinch?r<.48:r<.3;
+  const top=G[k]&&G[k][0];h.g=top&&top.score>.55?top.categoryName:'None';
+  const pc=mapPt({x:(lm[0].x+lm[5].x+lm[9].x+lm[17].x)/4,y:(lm[0].y+lm[5].y+lm[9].y+lm[17].y)/4});h.palm=pc;
+ });
+ hs.forEach(h=>{if(!h.seen&&h.on&&++h.lost>5){h.on=false;h.pinch=false;h.g='None'}});
+ step();
+}
+// 휙(스와이프): 손바닥 중심의 최근 0.3초 이동량으로 판단
+let hist=[],swipeCool=0,hold={name:'None',t0:0,fired:0,lastRep:0},pinchMode=null,pinchEl=null,lastPinch=false,hovEl=null,zoom2=null,prevY=0,prevX=0;
+function step(){
+ const now=performance.now(),h=hand0();
+ const two=hs[0].on&&hs[1].on&&hs[0].pinch&&hs[1].pinch;
+ // 사진: 두 손으로 집고 벌리면 확대
+ if(cur==='photo'&&two){const d=Math.hypot(hs[0].x-hs[1].x,hs[0].y-hs[1].y);
+  if(!zoom2)zoom2={d0:Math.max(40,d),z0:pz};pz=clamp(zoom2.z0*d/zoom2.d0,1,4);if(pz===1)ppx=ppy=0;pApply();pinchMode='zoom';lastPinch=true;return}
+ zoom2=null;
+ if(!h.on){$('gest').textContent='손 대기 중';hist=[];hold.name='None';if(hovEl){hovEl.classList.remove('hov');hovEl=null}return}
+ $('gest').textContent=h.pinch?'집기':KNAME[h.g]||'손 인식';
+ // 커서 아래 버튼 강조
+ const el=document.elementFromPoint(h.x,h.y),btn=el&&el.closest('button,.air');
+ if(btn!==hovEl){hovEl&&hovEl.classList.remove('hov');hovEl=btn;btn&&btn.classList.add('hov')}
+ // 집기 시작: 버튼이면 누르기, 스크롤 영역이면 스크롤, 사진 확대 중이면 이동
+ if(h.pinch&&!lastPinch){
+  if(btn&&!btn.disabled){btn.classList.add('press');setTimeout(()=>btn.classList.remove('press'),160);tick();
+   if(btn.tagName==='BUTTON'&&btn.form&&btn.type!=='button')btn.form.requestSubmit();else btn.click();pinchMode='click'}
+  else if(el&&el.closest('.scroll')){pinchMode='scroll';pinchEl=el.closest('.scroll')}
+  else if(cur==='photo'&&pz>1)pinchMode='pan';else pinchMode='none';
+  prevX=h.x;prevY=h.y;hist=[];
+ }
+ if(h.pinch){
+  if(pinchMode==='scroll')pinchEl.scrollTop-=(h.y-prevY)*1.6;
+  if(pinchMode==='pan'){ppx+=h.x-prevX;ppy+=h.y-prevY;pApply()}
+  prevX=h.x;prevY=h.y;
+ }
+ lastPinch=h.pinch;
+ // 스와이프
+ if(!h.pinch&&h.g!=='Closed_Fist'&&h.palm){
+  hist.push({t:now,x:h.palm[0],y:h.palm[1]});hist=hist.filter(p=>now-p.t<320);
+  if(now>swipeCool&&hist.length>3){const a=hist[0],b=hist[hist.length-1],dx=b.x-a.x,dy=b.y-a.y;
+   let ev=null;
+   if(Math.abs(dx)>W*.38&&Math.abs(dx)>1.8*Math.abs(dy))ev=dx>0?'swipeR':'swipeL';
+   else if(Math.abs(dy)>H*.24&&Math.abs(dy)>1.8*Math.abs(dx))ev=dy>0?'swipeD':'swipeU';
+   if(ev){swipeCool=now+800;hist=[];hold={name:'None',t0:now,fired:1,lastRep:0};fire(ev);return}}
+ }else hist=[];
+ // 자세 유지 동작: 손바닥(정지 상태), 엄지, V, 주먹, 사랑해
+ const g=h.pinch?'None':h.g;
+ if(g!==hold.name)hold={name:g,t0:now,fired:0,lastRep:0};
+ const dur=now-hold.t0,still=hist.length<2||Math.hypot(hist[hist.length-1].x-hist[0].x,hist[hist.length-1].y-hist[0].y)<W*.07;
+ const NEED={Open_Palm:600,Thumb_Up:350,Thumb_Down:350,Victory:350,Closed_Fist:1000,ILoveYou:500};
+ const need=NEED[g];
+ if(need&&!hold.fired&&dur>need&&(g!=='Open_Palm'||still)){
+  hold.fired=1;hold.lastRep=now;fire({Open_Palm:'palm',Thumb_Up:'thumbUp',Thumb_Down:'thumbDown',Victory:'victory',Closed_Fist:'fist',ILoveYou:'love'}[g]);
+ }else if(hold.fired&&(g==='Thumb_Up'||g==='Thumb_Down')&&now-hold.lastRep>700&&(cur==='video'||cur==='cook')){
+  hold.lastRep=now;fire(g==='Thumb_Up'?'thumbUp':'thumbDown')} // 엄지를 계속 들고 있으면 반복
+}
+
+/* ---------- 커서·진행 표시 그리기 ---------- */
+function drawOverlay(){
+ og.clearRect(0,0,W,H);const now=performance.now();
+ for(const h of hs){if(!h.on)continue;
+  og.lineWidth=3;og.strokeStyle=h.pinch?'#ffb454':'#3ee6b5';og.fillStyle='rgba(62,230,181,.15)';
+  og.beginPath();og.arc(h.x,h.y,h.pinch?10:18,0,7);og.fill();og.stroke();
+  if(h===hand0()){const need={Open_Palm:600,Closed_Fist:1000,Victory:350}[hold.name];
+   if(need&&!hold.fired){const p=clamp((now-hold.t0)/need,0,1);og.strokeStyle=hold.name==='Closed_Fist'?'#ff6b81':'#fff';og.lineWidth=4;
+    og.beginPath();og.arc(h.x,h.y,28,-Math.PI/2,-Math.PI/2+p*Math.PI*2);og.stroke()}}}
+ if(zoom2){og.setLineDash([6,6]);og.strokeStyle='#ffb454';og.lineWidth=2;og.beginPath();og.moveTo(hs[0].x,hs[0].y);og.lineTo(hs[1].x,hs[1].y);og.stroke();og.setLineDash([])}
+ hearts=hearts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.l-=.02;if(p.l<=0)return false;og.globalAlpha=p.l;og.fillStyle='#ff6b81';
+  og.beginPath();const s=14;og.moveTo(p.x,p.y+s*.3);og.bezierCurveTo(p.x,p.y,p.x-s*.5,p.y,p.x-s*.5,p.y+s*.3);og.bezierCurveTo(p.x-s*.5,p.y+s*.6,p.x,p.y+s*.8,p.x,p.y+s);
+  og.bezierCurveTo(p.x,p.y+s*.8,p.x+s*.5,p.y+s*.6,p.x+s*.5,p.y+s*.3);og.bezierCurveTo(p.x+s*.5,p.y,p.x,p.y,p.x,p.y+s*.3);og.fill();og.globalAlpha=1;return true});
+}
+(function loop(){drawOverlay();if(cur==='camera')cDraw();requestAnimationFrame(loop)})();
+
+/* ---------- 시작 ---------- */
+$('go').onclick=async()=>{
+ const err=$('err');
+ try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+ try{
+  if(!window.isSecureContext)throw new Error('카메라는 https 주소에서만 열립니다.');
+  err.style.color='var(--acc)';err.textContent='카메라와 제스처 인식 모델을 준비하는 중입니다…';
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:960},height:{ideal:720}},audio:false});
+  pip.srcObject=stream;await pip.play();
+  const {FilesetResolver,GestureRecognizer}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const fs=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const mk=delegate=>GestureRecognizer.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task',delegate},
+   runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.6,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+  let rec;try{rec=await mk('GPU')}catch(e){rec=await mk('CPU')}
+  $('start').remove();toast('손을 화면에 비춰 보세요',1800);
+  let last=-1;const run=()=>{if(pip.readyState>=2&&pip.currentTime!==last){last=pip.currentTime;onResult(rec.recognizeForVideo(pip,performance.now()))}requestAnimationFrame(run)};run();
+ }catch(e){err.style.color='var(--hot)';err.textContent=e.name==='NotAllowedError'?'카메라 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.':(e.message||String(e))}
+};
+}
+</script>
+</body>
+</html>
