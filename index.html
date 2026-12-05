@@ -23,6 +23,7 @@ html,body{height:100%;background:var(--bg);color:#dffbff;font:15px/1.4 -apple-sy
 .p.hov{border-color:#fff;box-shadow:0 0 26px rgba(95,243,255,.6),inset 0 0 24px rgba(95,243,255,.15)}
 .p.grab{border-color:var(--c2);box-shadow:0 0 40px rgba(255,181,71,.6),inset 0 0 30px rgba(255,181,71,.15)}
 .p.grab h3{color:var(--c2)}
+.p.two{border-color:#fff;box-shadow:0 0 60px rgba(255,181,71,.8),inset 0 0 30px rgba(255,181,71,.2)}
 .bar{height:5px;border-radius:3px;background:rgba(95,243,255,.15);margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--c)}
 #hud{position:fixed;left:12px;top:max(12px,env(safe-area-inset-top));z-index:60;font-size:12px;color:var(--c);opacity:.85;pointer-events:none}
@@ -44,7 +45,7 @@ html,body{height:100%;background:var(--bg);color:#dffbff;font:15px/1.4 -apple-sy
 <div id="start"><div>
  <div id="ring"></div>
  <h1>Hand HUD</h1>
- <p>전면 카메라에 손을 비추고, 엄지와 검지를 붙이면(핀치) 패널을 잡을 수 있습니다. 손가락을 떼면 놓습니다. 두 손으로 패널 두 개를 동시에 옮길 수도 있습니다.</p>
+ <p>전면 카메라에 손을 비추고, 엄지와 검지를 붙이면(핀치) 패널을 잡을 수 있습니다. 손가락을 떼면 놓습니다. 한 패널을 두 손으로 집고 벌리거나 돌리면 크기와 각도가 바뀝니다. 패널을 두 번 탭하면 원래대로 돌아옵니다.</p>
  <button id="go">시작하기</button>
  <p id="err" style="color:#ff8a7a;margin-top:16px"></p>
 </div></div>
@@ -70,13 +71,20 @@ const defs=[
 const panels=defs.map((d,i)=>{
  const el=document.createElement('div');el.className='p';el.innerHTML='<h3>'+d.h+'</h3>'+d.body;wrap.appendChild(el);
  const cols=W<600?2:3,col=i%cols,row=Math.floor(i/cols);
- const p={el,x:W*(0.08+col*(0.84/cols)),y:H*0.16+row*150,s:1,ts:1,rx:0,ry:0,z:i,grabbedBy:null};
+ // us: 사용자가 두 손으로 정한 크기, rot: 사용자가 정한 회전 각도
+ const p={el,x:W*(0.08+col*(0.84/cols)),y:H*0.16+row*150,s:1,ts:1,us:1,rot:0,rx:0,ry:0,z:i,grabbedBy:null,second:null};
+ el.addEventListener('dblclick',()=>{p.us=1;p.rot=0}); // 두 번 탭하면 원래 크기로
  return p;
 });
 let zTop=panels.length;
-const place=p=>{p.el.style.transform=`translate(${p.x}px,${p.y}px) perspective(600px) rotateX(${p.rx}deg) rotateY(${p.ry}deg) scale(${p.s})`;p.el.style.zIndex=p.z};
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}};
+const place=p=>{p.el.style.transform=`translate(${p.x}px,${p.y}px) perspective(600px) rotateX(${p.rx}deg) rotateY(${p.ry}deg) rotate(${p.rot}deg) scale(${p.s*p.us})`;p.el.style.zIndex=p.z};
 panels.forEach(place);
-const hit=(x,y)=>{let best=null;for(const p of panels){const r=p.el.getBoundingClientRect();if(x>=r.left-14&&x<=r.right+14&&y>=r.top-14&&y<=r.bottom+14&&(!best||p.z>best.z))best=p}return best};
+// 손 h가 잡을 수 있는 패널: 아무도 안 잡은 패널, 또는 다른 손 하나만 잡고 있는 패널
+const hit=(x,y,h)=>{let best=null;for(const p of panels){
+ const ok=!p.grabbedBy||(h&&!p.second&&p.grabbedBy!==h);if(!ok)continue;
+ const r=p.el.getBoundingClientRect();if(x>=r.left-14&&x<=r.right+14&&y>=r.top-14&&y<=r.bottom+14&&(!best||p.z>best.z))best=p}return best};
 
 setInterval(()=>{const d=new Date();
  document.getElementById('tm').textContent=d.toTimeString().slice(0,8);
@@ -123,27 +131,72 @@ function onResults(res){
 
 function update(){
  panels.forEach(p=>p.el.classList.remove('hov'));
+ // 1) 잡기와 놓기
  hands.forEach(h=>{
   if(!h.on){release(h);return}
-  if(h.pinch&&!h.grab){ // 잡기 시작
-   const p=hit(h.x,h.y);
-   if(p&&!p.grabbedBy){h.grab=p;p.grabbedBy=h;p.z=++zTop;h.ox=p.x-h.x;h.oy=p.y-h.y;p.ts=1.12;p.el.classList.add('grab');navigator.vibrate&&navigator.vibrate(15)}
+  if(h.pinch&&!h.grab){
+   const p=hit(h.x,h.y,h);
+   if(p&&!p.grabbedBy){ // 첫 번째 손: 옮기기
+    h.grab=p;p.grabbedBy=h;p.z=++zTop;h.ox=p.x-h.x;h.oy=p.y-h.y;p.ts=1.12;p.el.classList.add('grab');buzz();
+   }else if(p){ // 두 번째 손: 크기·회전 모드로 전환
+    h.grab=p;p.second=h;startTwo(p);p.el.classList.add('two');buzz();
+   }
   }else if(!h.pinch)release(h);
-  if(h.grab){
-   const p=h.grab,vx=h.x-h.px,vy=h.y-h.py;
-   p.x=h.x+h.ox;p.y=h.y+h.oy;
-   p.ry=Math.max(-25,Math.min(25,vx*1.2));p.rx=Math.max(-25,Math.min(25,-vy*1.2));
-  }else{const p=hit(h.x,h.y);if(p)p.el.classList.add('hov')}
+ });
+ // 2) 잡힌 패널 움직이기
+ for(const p of panels){
+  const a=p.grabbedBy,b=p.second;
+  if(a&&b){
+   const d=Math.hypot(b.x-a.x,b.y-a.y),ang=Math.atan2(b.y-a.y,b.x-a.x);
+   let da=ang-p.a0;da=Math.atan2(Math.sin(da),Math.cos(da)); // -180°~180°로 정리
+   p.us=clamp(p.us0*d/p.d0,0.5,3.5);
+   p.rot=p.rot0+da*180/Math.PI;
+   p.x=(a.x+b.x)/2+p.mox;p.y=(a.y+b.y)/2+p.moy;
+   p.rx*=.8;p.ry*=.8;
+  }else if(a){
+   const vx=a.x-a.px,vy=a.y-a.py;
+   p.x=a.x+a.ox;p.y=a.y+a.oy;p.ry=clamp(vx*1.2,-25,25);p.rx=clamp(-vy*1.2,-25,25);
+  }
+ }
+ // 3) 커서, 두 손 연결선, 상태 표시
+ hands.forEach(h=>{
+  if(!h.on)return;
+  if(!h.grab){const p=hit(h.x,h.y,h);if(p)p.el.classList.add('hov')}
   h.px=h.x;h.py=h.y;
-  // 커서 링
   ctx.beginPath();ctx.lineWidth=3;
   ctx.strokeStyle=h.pinch?'#ffb547':'#5ff3ff';ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=16;
   ctx.arc(h.x,h.y,h.pinch?10:20,0,7);ctx.stroke();ctx.shadowBlur=0;
  });
- const n=hands.filter(h=>h.on).length,g=hands.filter(h=>h.grab).length;
- hud.textContent=n?`손 ${n}개 인식 · ${g?'패널 '+g+'개 잡는 중':'핀치로 잡기'}`:'손을 화면에 비춰 주세요';
+ let two=null;
+ for(const p of panels)if(p.grabbedBy&&p.second){
+  two=p;const a=p.grabbedBy,b=p.second,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+  ctx.setLineDash([6,6]);ctx.lineWidth=2;ctx.strokeStyle='rgba(255,181,71,.9)';
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);
+  const t=`${Math.round(p.us*100)}%  ${Math.round(p.rot)}°`;
+  ctx.font='600 14px -apple-system,sans-serif';const tw=ctx.measureText(t).width;
+  ctx.fillStyle='rgba(2,7,11,.75)';ctx.fillRect(mx-tw/2-8,my-30,tw+16,22);
+  ctx.fillStyle='#ffb547';ctx.textAlign='center';ctx.fillText(t,mx,my-14);ctx.textAlign='start';
+ }
+ const n=hands.filter(h=>h.on).length,g=panels.filter(p=>p.grabbedBy).length;
+ hud.textContent=!n?'손을 화면에 비춰 주세요':two?'두 손: 벌리면 확대, 모으면 축소, 돌리면 회전':
+  g?`패널 ${g}개 잡는 중 · 다른 손으로도 집으면 크기 조절`:`손 ${n}개 인식 · 핀치로 잡기`;
 }
-function release(h){if(h.grab){const p=h.grab;p.grabbedBy=null;p.ts=1;p.el.classList.remove('grab');h.grab=null}}
+// 두 손 모드 시작 시점의 거리·각도·크기를 기준으로 저장
+function startTwo(p){
+ const a=p.grabbedBy,b=p.second,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+ p.d0=Math.max(30,Math.hypot(b.x-a.x,b.y-a.y));p.a0=Math.atan2(b.y-a.y,b.x-a.x);
+ p.us0=p.us;p.rot0=p.rot;p.mox=p.x-mx;p.moy=p.y-my;
+}
+// 한 손만 남으면, 남은 손 기준으로 오프셋을 다시 잡아서 패널이 튀지 않게 한다
+const rebase=(h,p)=>{if(h){h.ox=p.x-h.x;h.oy=p.y-h.y}};
+function release(h){
+ const p=h.grab;if(!p)return;h.grab=null;
+ if(p.second===h){p.second=null;p.el.classList.remove('two');rebase(p.grabbedBy,p)}
+ else if(p.grabbedBy===h){
+  if(p.second){p.grabbedBy=p.second;p.second=null;p.el.classList.remove('two');rebase(p.grabbedBy,p)}
+  else{p.grabbedBy=null;p.ts=1;p.el.classList.remove('grab')}
+ }
+}
 
 // 패널 애니메이션(크기·기울기 복원)
 (function anim(){for(const p of panels){p.s+=(p.ts-p.s)*.25;if(!p.grabbedBy){p.rx*=.85;p.ry*=.85}
