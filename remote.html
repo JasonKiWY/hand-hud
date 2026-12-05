@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>손 리모컨</title>
+<style>
+:root{--bg:#0e1116;--card:#181c24;--line:#2a303c;--ink:#eef2f7;--dim:#9aa4b2;--acc:#3ee6b5;--warm:#ffb454;--hot:#ff6b81}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#v{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:brightness(.35) saturate(.5)}
+#ov{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#top{position:fixed;left:10px;right:10px;top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;z-index:5}
+#conn{flex:1;font-size:13px;background:rgba(14,17,22,.8);border:1px solid var(--line);border-radius:12px;padding:8px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#conn i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warm);margin-right:6px}
+#conn.ok i{background:var(--acc)}#conn.bad i{background:var(--hot)}
+#modes{position:fixed;left:10px;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 46px);display:flex;gap:6px;z-index:5}
+#modes button{flex:1;font:inherit;font-weight:700;color:var(--dim);background:rgba(24,28,36,.85);border:1px solid var(--line);border-radius:12px;min-height:44px}
+#modes button.on{color:#04251c;background:var(--acc);border-color:var(--acc)}
+#big{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-size:26px;font-weight:800;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;z-index:4;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+#big.on{opacity:1}
+#paused{position:fixed;inset:0;display:none;place-items:center;background:rgba(14,17,22,.6);z-index:3;font-size:22px;font-weight:800;text-align:center}
+#guide{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px max(12px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(14,17,22,.95) 30%)}
+#guide span{font-size:12px;color:var(--dim);background:rgba(24,28,36,.9);border:1px solid var(--line);border-radius:999px;padding:5px 10px}
+#guide b{color:var(--ink)}
+#start{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 30%,#18303a,#0e1116 70%);text-align:center}
+#start h1{font-size:28px;margin-bottom:6px}#start p{color:var(--dim);max-width:330px;margin:0 auto 16px;font-size:14px}
+#code{font:inherit;font-size:34px;font-weight:800;letter-spacing:.18em;text-align:center;width:240px;padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:#fff}
+#go{display:block;margin:16px auto 0;font:inherit;font-size:17px;font-weight:700;background:var(--acc);color:#04251c;border:0;border-radius:999px;padding:14px 34px;min-height:48px}
+#err{margin-top:12px;color:var(--hot);font-size:13px;min-height:1em}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<canvas id="ov"></canvas>
+<div id="top"><div id="conn"><i></i><span id="connT">연결 안 됨</span></div></div>
+<div id="modes"><button data-m="mouse" class="on">마우스</button><button data-m="slides">발표</button><button data-m="media">미디어</button></div>
+<div id="paused">제어 일시정지<br><small style="font-weight:500;color:var(--dim)">주먹을 1초 쥐면 다시 시작</small></div>
+<div id="big"></div>
+<div id="guide"></div>
+<div id="start"><div>
+ <h1>손 리모컨</h1>
+ <p>노트북에서 agent.py를 실행하면 나오는 6자리 코드를 입력하세요. 휴대폰과 노트북은 같은 와이파이에 있어야 합니다.</p>
+ <input id="code" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
+ <button id="go">연결하고 시작</button>
+ <p id="err"></p>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module">
+{
+const $=id=>document.getElementById(id);
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const v=$('v'),ov=$('ov'),g=ov.getContext('2d');
+let W=0,H=0;const DPR=Math.min(2,devicePixelRatio||1);
+const resize=()=>{W=innerWidth;H=innerHeight;ov.width=W*DPR;ov.height=H*DPR;g.setTransform(DPR,0,0,DPR,0,0)};addEventListener('resize',resize);resize();
+let bigT=0;function big(t,ms=900){const e=$('big');e.textContent=t;e.classList.add('on');clearTimeout(bigT);bigT=setTimeout(()=>e.classList.remove('on'),ms)}
+
+/* ---------- 연결 ---------- */
+let peer=null,conn=null,ready=false,agentOk=false,paused=false;
+function setConn(cls,t){$('conn').className=cls;$('connT').textContent=t}
+function send(m){if(ready&&conn&&conn.open)conn.send(m)}
+function connect(code){
+ return new Promise((res,rej)=>{
+  peer=new Peer();
+  peer.on('error',e=>{setConn('bad','연결 오류: '+(e.type==='peer-unavailable'?'코드를 다시 확인해 주세요':e.type));rej(e)});
+  peer.on('open',()=>{
+   conn=peer.connect('handhud-pc-'+code,{reliable:true});
+   setConn('','PC의 허용을 기다리는 중…');
+   conn.on('data',m=>{
+    if(m.t==='hello'){ready=true;setConn('ok','PC 연결됨');send({t:'mode',m:mode});res()}
+    if(m.t==='denied'){setConn('bad','PC에서 연결을 거절했습니다');rej(new Error('PC에서 연결을 거절했습니다'))}
+    if(m.t==='busy'){setConn('bad','다른 휴대폰이 이미 연결되어 있습니다');rej(new Error('다른 휴대폰이 이미 연결되어 있습니다'))}
+    if(m.t==='status'){agentOk=m.agent;paused=m.paused;$('paused').style.display=paused?'grid':'none';
+     setConn('ok',agentOk?'PC 연결됨 · 실제 조작 중':'PC 연결됨 · 데모 모드(에이전트 없음)')}
+   });
+   conn.on('close',()=>{ready=false;setConn('bad','PC와 연결이 끊어졌습니다')});
+  });
+ });
+}
+
+/* ---------- 모드 ---------- */
+const MODES=['mouse','slides','media'],MN={mouse:'마우스',slides:'발표',media:'미디어'};
+const GUIDE={
+ mouse:[['손 움직이기','커서 이동'],['집기','클릭'],['집은 채로 움직이기','드래그'],['V 사인','오른쪽 클릭'],['엄지 위/아래','스크롤']],
+ slides:[['왼쪽 휙','다음 슬라이드'],['오른쪽 휙','이전 슬라이드'],['위로 휙','슬라이드쇼 시작'],['아래로 휙','슬라이드쇼 끝내기'],['손바닥 멈춤','화면 검게/복귀']],
+ media:[['손바닥 멈춤','재생/정지'],['오른쪽 휙','앞으로'],['왼쪽 휙','뒤로'],['엄지 위/아래','볼륨'],['위로 휙','전체 화면'],['아래로 휙','음소거']],
+};
+const COMMON=[['주먹 1초','일시정지'],['사랑해 손 모양','모드 바꾸기']];
+let mode='mouse';
+function setMode(m){mode=m;document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+ $('guide').innerHTML=[...GUIDE[m],...COMMON].map(([a,b])=>`<span><b>${a}</b> ${b}</span>`).join('');
+ if(mouseDown){send({t:'up'});mouseDown=false}send({t:'mode',m});big(MN[m]+' 모드')}
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+
+/* ---------- 제스처 → 명령 ---------- */
+const ACT={
+ slides:{swipeL:['key','right','다음'],swipeR:['key','left','이전'],swipeU:['key','f5','슬라이드쇼 시작'],swipeD:['key','esc','슬라이드쇼 끝'],palm:['key','b','화면 검게/복귀']},
+ media:{palm:['key','playpause','재생/정지'],swipeR:['key','right','앞으로'],swipeL:['key','left','뒤로'],swipeU:['key','f','전체 화면'],swipeD:['key','volumemute','음소거'],thumbUp:['key','volumeup','볼륨 +'],thumbDown:['key','volumedown','볼륨 -']},
+ mouse:{victory:['click','right','오른쪽 클릭'],thumbUp:['scroll',360,'위로 스크롤'],thumbDown:['scroll',-360,'아래로 스크롤']},
+};
+function fire(ev){
+ if(ev==='fist'){paused=!paused;$('paused').style.display=paused?'grid':'none';if(mouseDown){send({t:'up'});mouseDown=false}send({t:'pause',v:paused});big(paused?'일시정지':'다시 시작');return}
+ if(ev==='love'){setMode(MODES[(MODES.indexOf(mode)+1)%3]);return}
+ if(paused)return;
+ const a=ACT[mode]&&ACT[mode][ev];if(!a)return;
+ if(a[0]==='key')send({t:'key',k:a[1]});else if(a[0]==='click')send({t:'click',b:a[1]});else if(a[0]==='scroll')send({t:'scroll',n:a[1]});
+ big(a[2],600);
+}
+
+/* ---------- 손 추적 ---------- */
+// 1€ 필터: 천천히 움직일 땐 떨림을 크게 줄이고, 빨리 움직일 땐 지연을 줄인다
+class OneEuro{constructor(mc=1.0,beta=8,dc=1){this.mc=mc;this.b=beta;this.dc=dc;this.x=null;this.dx=0;this.t=0}
+ a(c,dt){const r=2*Math.PI*c*dt;return r/(r+1)}
+ f(x,t){if(this.x===null){this.x=x;this.t=t;return x}const dt=Math.max(1e-3,(t-this.t)/1000);this.t=t;
+  const dx=(x-this.x)/dt;this.dx+=this.a(this.dc,dt)*(dx-this.dx);const c=this.mc+this.b*Math.abs(this.dx);this.x+=this.a(c,dt)*(x-this.x);return this.x}}
+const fx=new OneEuro(),fy=new OneEuro();
+const GAIN=v=>clamp((v-.18)/.64,0,1); // 카메라 가운데 64%만 써도 PC 화면 끝까지 닿게
+const dd=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+let hand={on:false,lost:0,pinch:false,g:'None',nx:.5,ny:.5,palm:null},mouseDown=false,pinchT=0,pinchX=0,pinchY=0,lastSent={x:-1,y:-1};
+let hist=[],swipeCool=0,hold={name:'None',t0:0,fired:0,rep:0};
+function onResult(res,now){
+ const lm=(res.landmarks||[])[0],gs=(res.gestures||[])[0];
+ if(!lm){if(hand.on&&++hand.lost>5){hand.on=false;hist=[];hold.name='None';if(mouseDown){send({t:'up'});mouseDown=false;hand.pinch=false}}draw(null);return}
+ hand.on=true;hand.lost=0;
+ const r=dd(lm[4],lm[8])/(dd(lm[0],lm[5])+1e-6);const wasPinch=hand.pinch;hand.pinch=wasPinch?r<.48:r<.3;
+ const top=gs&&gs[0];hand.g=top&&top.score>.55?top.categoryName:'None';
+ hand.nx=fx.f(GAIN(1-(lm[4].x+lm[8].x)/2),now);hand.ny=fy.f(GAIN((lm[4].y+lm[8].y)/2),now);
+ const px=(lm[0].x+lm[5].x+lm[9].x+lm[17].x)/4,py=(lm[0].y+lm[5].y+lm[9].y+lm[17].y)/4;hand.palm=[GAIN(1-px)*W,GAIN(py)*H];
+ if(!paused&&mode==='mouse'){
+  if(hand.pinch&&!wasPinch){pinchT=now;pinchX=hand.nx;pinchY=hand.ny;send({t:'down'});mouseDown=true}
+  if(!hand.pinch&&wasPinch&&mouseDown){send({t:'up'});mouseDown=false}
+  // 집은 직후 0.18초 동안은 커서를 고정해서, 집는 동작 때문에 클릭이 드래그로 바뀌지 않게 한다
+  const frozen=hand.pinch&&now-pinchT<180&&Math.hypot(hand.nx-pinchX,hand.ny-pinchY)<.03;
+  if(!frozen&&(Math.abs(hand.nx-lastSent.x)>.0008||Math.abs(hand.ny-lastSent.y)>.0008)){send({t:'move',x:+hand.nx.toFixed(4),y:+hand.ny.toFixed(4)});lastSent={x:hand.nx,y:hand.ny}}
+ }
+ gestures(now);draw(lm);
+}
+function gestures(now){
+ // 휙: 마우스 모드에서는 커서 이동과 헷갈리지 않도록 쓰지 않는다
+ if(!hand.pinch&&hand.g!=='Closed_Fist'&&mode!=='mouse'){
+  hist.push({t:now,x:hand.palm[0],y:hand.palm[1]});hist=hist.filter(p=>now-p.t<320);
+  if(now>swipeCool&&hist.length>3){const a=hist[0],b=hist[hist.length-1],dx=b.x-a.x,dy=b.y-a.y;let ev=null;
+   if(Math.abs(dx)>W*.38&&Math.abs(dx)>1.8*Math.abs(dy))ev=dx>0?'swipeR':'swipeL';
+   else if(Math.abs(dy)>H*.24&&Math.abs(dy)>1.8*Math.abs(dx))ev=dy>0?'swipeD':'swipeU';
+   if(ev){swipeCool=now+800;hist=[];hold={name:'None',t0:now,fired:1,rep:0};fire(ev);return}}
+ }else hist=[];
+ const gname=hand.pinch?'None':hand.g;
+ if(gname!==hold.name)hold={name:gname,t0:now,fired:0,rep:0};
+ const still=hist.length<2||Math.hypot(hist[hist.length-1].x-hist[0].x,hist[hist.length-1].y-hist[0].y)<W*.07;
+ const NEED={Open_Palm:600,Thumb_Up:300,Thumb_Down:300,Victory:350,Closed_Fist:1000,ILoveYou:600};
+ const EV={Open_Palm:'palm',Thumb_Up:'thumbUp',Thumb_Down:'thumbDown',Victory:'victory',Closed_Fist:'fist',ILoveYou:'love'};
+ const need=NEED[gname],dur=now-hold.t0;
+ if(need&&!hold.fired&&dur>need&&(gname!=='Open_Palm'||still)){hold.fired=1;hold.rep=now;fire(EV[gname])}
+ else if(hold.fired&&(gname==='Thumb_Up'||gname==='Thumb_Down')&&now-hold.rep>(mode==='mouse'?140:220)){hold.rep=now;fire(EV[gname])} // 엄지를 들고 있으면 계속 반복
+}
+const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
+function draw(lm){
+ g.clearRect(0,0,W,H);
+ if(lm){const vw=v.videoWidth||640,vh=v.videoHeight||480,sc=Math.max(W/vw,H/vh),dw=vw*sc,dh=vh*sc,P=lm.map(p=>[(W-dw)/2+(1-p.x)*dw,(H-dh)/2+p.y*dh]);
+  g.strokeStyle='rgba(62,230,181,.55)';g.lineWidth=3;g.lineCap='round';g.beginPath();for(const[a,b]of BONES){g.moveTo(...P[a]);g.lineTo(...P[b])}g.stroke()}
+ // PC 화면 미니맵(마우스 모드)
+ if(mode==='mouse'){const mw=Math.min(W-40,320),mh=mw*9/16,mx=(W-mw)/2,my=H*.58-mh/2;
+  g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=2;g.strokeRect(mx,my,mw,mh);
+  if(hand.on){g.fillStyle=mouseDown?'#ffb454':'#3ee6b5';g.beginPath();g.arc(mx+hand.nx*mw,my+hand.ny*mh,mouseDown?9:7,0,7);g.fill()}}
+ // 자세 유지 진행 표시
+ const need={Open_Palm:600,Closed_Fist:1000,Victory:350,ILoveYou:600}[hold.name];
+ if(hand.on&&need&&!hold.fired&&hand.palm){const p=clamp((performance.now()-hold.t0)/need,0,1);
+  g.strokeStyle=hold.name==='Closed_Fist'?'#ff6b81':'#fff';g.lineWidth=5;g.beginPath();g.arc(hand.palm[0],hand.palm[1],36,-Math.PI/2,-Math.PI/2+p*Math.PI*2);g.stroke()}
+}
+window.remote={fire,onResult:(r)=>onResult(r,performance.now()),setMode,get sent(){return sentLog},connectFake:()=>{ready=true;conn={open:true,send:m=>sentLog.push(m)}}}; // 테스트용
+const sentLog=[];
+
+/* ---------- 시작 ---------- */
+$('code').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6)});
+try{const c=localStorage.getItem('remote-code');if(c)$('code').value=c}catch(e){}
+$('go').onclick=async()=>{
+ const err=$('err'),code=$('code').value;
+ if(code.length!==6){err.textContent='6자리 코드를 입력해 주세요';return}
+ try{localStorage.setItem('remote-code',code)}catch(e){}
+ try{
+  if(!window.isSecureContext)throw new Error('카메라는 https 주소에서만 열립니다.');
+  err.style.color='var(--acc)';err.textContent='PC에 연결하는 중… PC 화면에서 "허용"을 눌러 주세요';
+  await connect(code);
+  err.textContent='카메라와 제스처 인식 모델을 준비하는 중…';
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+  v.srcObject=stream;await v.play();
+  const {FilesetResolver,GestureRecognizer}=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const fs=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const mk=d=>GestureRecognizer.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task',delegate:d},
+   runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.6,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+  let rec;try{rec=await mk('GPU')}catch(e){rec=await mk('CPU')}
+  try{await navigator.wakeLock?.request('screen')}catch(e){} // 화면 꺼짐 방지
+  document.addEventListener('visibilitychange',async()=>{if(!document.hidden)try{await navigator.wakeLock?.request('screen')}catch(e){}});
+  $('start').remove();setMode('mouse');
+  let last=-1;const run=()=>{if(v.readyState>=2&&v.currentTime!==last){last=v.currentTime;const t=performance.now();onResult(rec.recognizeForVideo(v,t),t)}requestAnimationFrame(run)};run();
+ }catch(e){err.style.color='var(--hot)';err.textContent=e.name==='NotAllowedError'?'카메라 권한이 거부되었습니다.':(e.message||String(e))}
+};
+}
+</script>
+</body>
+</html>
