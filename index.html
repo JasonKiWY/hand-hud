@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Hand HUD</title>
 <style>
-:root{--c:#5ff3ff;--c2:#ffb547;--bg:#02070b}
+:root{--c:#5ff3ff;--c2:#ffb547;--hot:#ff6a2b;--bg:#02070b}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:var(--bg);color:#dffbff;font:15px/1.4 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
-#v{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:brightness(.45) saturate(.6) contrast(1.1)}
-#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
+#v{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:brightness(.45) saturate(.6) contrast(1.1);transition:filter .8s}
+#v.giant{filter:brightness(.7) saturate(1.4) sepia(.35) contrast(1.25)}
+#fx,#boom{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
+#boom{z-index:56}
 #grid{position:fixed;inset:0;pointer-events:none;background:
  linear-gradient(rgba(95,243,255,.06) 1px,transparent 1px) 0 0/40px 40px,
  linear-gradient(90deg,rgba(95,243,255,.06) 1px,transparent 1px) 0 0/40px 40px,
@@ -26,10 +28,21 @@ html,body{height:100%;background:var(--bg);color:#dffbff;font:15px/1.4 -apple-sy
 .p.two{border-color:#fff;box-shadow:0 0 60px rgba(255,181,71,.8),inset 0 0 30px rgba(255,181,71,.2)}
 .bar{height:5px;border-radius:3px;background:rgba(95,243,255,.15);margin-top:6px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--c)}
-#hud{position:fixed;left:12px;top:max(12px,env(safe-area-inset-top));z-index:60;font-size:12px;color:var(--c);opacity:.85;pointer-events:none}
+#hud{position:fixed;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));z-index:60;font-size:12px;color:var(--c);opacity:.85;pointer-events:none}
+#test{position:fixed;right:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:60;font:inherit;font-size:13px;color:var(--c);background:rgba(2,7,11,.6);border:1px solid rgba(95,243,255,.5);border-radius:999px;padding:10px 16px;min-height:44px}
+#banner{position:fixed;left:50%;top:20%;transform:translate(-50%,-50%) scale(.6);opacity:0;z-index:70;text-align:center;pointer-events:none;transition:opacity .3s,transform .5s cubic-bezier(.2,1.6,.4,1)}
+#banner.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#banner b{display:block;font-size:clamp(34px,11vw,68px);font-weight:900;color:#fff;line-height:1.05;text-shadow:0 0 18px var(--hot),0 0 42px var(--hot)}
+#banner span{display:block;margin-top:6px;font-size:22px;font-weight:700;color:var(--c2);font-variant-numeric:tabular-nums}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:80}
+#flash.on{animation:flash .9s ease-out}
+@keyframes flash{0%{opacity:.95}100%{opacity:0}}
+body.shake{animation:shake .7s cubic-bezier(.36,.07,.19,.97)}
+body.step{animation:shake .35s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{10%,90%{transform:translate(-3px,2px)}20%,80%{transform:translate(6px,-4px)}30%,50%,70%{transform:translate(-10px,6px)}40%,60%{transform:translate(10px,-6px)}}
 #start{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#0b2a36,#02070b 70%);text-align:center;padding:24px}
 #start h1{font-size:30px;font-weight:300;color:#fff;margin-bottom:10px}
-#start p{max-width:320px;margin:0 auto 22px;opacity:.8}
+#start p{max-width:330px;margin:0 auto 22px;opacity:.8}
 #go{font:inherit;font-size:17px;color:#02070b;background:var(--c);border:0;border-radius:999px;padding:14px 34px;box-shadow:0 0 30px rgba(95,243,255,.6)}
 #ring{width:120px;height:120px;margin:0 auto 26px;border-radius:50%;border:2px solid var(--c);box-shadow:0 0 30px var(--c),inset 0 0 30px var(--c);animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{50%{transform:scale(.9);opacity:.6}}
@@ -41,45 +54,52 @@ html,body{height:100%;background:var(--bg);color:#dffbff;font:15px/1.4 -apple-sy
 <div id="grid"></div>
 <div id="panels"></div>
 <canvas id="fx"></canvas>
+<canvas id="boom"></canvas>
+<div id="flash"></div>
+<div id="banner"><b>GIANT MODE</b><span id="scl">×1.0</span></div>
 <div id="hud">대기 중</div>
+<button id="test">거대화 테스트</button>
 <div id="start"><div>
  <div id="ring"></div>
  <h1>Hand HUD</h1>
- <p>전면 카메라에 손을 비추고, 엄지와 검지를 붙이면(핀치) 패널을 잡을 수 있습니다. 손가락을 떼면 놓습니다. 한 패널을 두 손으로 집고 벌리거나 돌리면 크기와 각도가 바뀝니다. 패널을 두 번 탭하면 원래대로 돌아옵니다.</p>
+ <p>엄지와 검지를 붙이면(핀치) 패널을 잡고, 떼면 놓습니다. 한 패널을 두 손으로 집고 벌리거나 돌리면 크기와 각도가 바뀝니다. 입을 벌리고 손등을 입에 댄 채 입을 다물면(깨물기) 거대화됩니다.</p>
  <button id="go">시작하기</button>
  <p id="err" style="color:#ff8a7a;margin-top:16px"></p>
 </div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
-<script>
-{
-const MP='https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
-const v=document.getElementById('v'),cv=document.getElementById('fx'),ctx=cv.getContext('2d');
-const hud=document.getElementById('hud'),wrap=document.getElementById('panels');
-let W=0,H=0,DPR=Math.min(2,window.devicePixelRatio||1);
-const resize=()=>{W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)};
+<script type="module">
+import {FilesetResolver,HandLandmarker,FaceLandmarker} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+const WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const HAND_MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const FACE_MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+const $=id=>document.getElementById(id);
+const v=$('v'),cv=$('fx'),ctx=cv.getContext('2d'),boom=$('boom'),bx=boom.getContext('2d');
+const hud=$('hud'),wrap=$('panels'),banner=$('banner'),scl=$('scl');
+let W=0,H=0;const DPR=Math.min(2,window.devicePixelRatio||1);
+const resize=()=>{W=innerWidth;H=innerHeight;for(const [c,g] of [[cv,ctx],[boom,bx]]){c.width=W*DPR;c.height=H*DPR;g.setTransform(DPR,0,0,DPR,0,0)}};
 addEventListener('resize',resize);resize();
+let K=1,GS=1; // K: 카메라 영상 확대 배율, GS: 거대화 중 패널 축소 배율
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
 
 /* ---------- 패널 ---------- */
 const defs=[
- {id:'clock',h:'TIME',body:'<b id="tm">--:--</b><small id="dt"></small>'},
- {id:'sys',h:'SYSTEM',body:'<small>CPU</small><div class="bar"><i id="cpu" style="width:40%"></i></div><small>POWER</small><div class="bar"><i style="width:82%"></i></div>'},
- {id:'music',h:'NOW PLAYING',body:'<b style="font-size:16px">Back in Black</b><small>샘플 곡 표시</small>'},
- {id:'note',h:'MEMO',body:'<small>핀치로 잡고<br>원하는 곳에 놓기</small>'},
- {id:'arc',h:'ARC REACTOR',body:'<b id="arc">98%</b><small>output stable</small>'},
+ {h:'TIME',body:'<b id="tm">--:--</b><small id="dt"></small>'},
+ {h:'SYSTEM',body:'<small>CPU</small><div class="bar"><i id="cpu" style="width:40%"></i></div><small>POWER</small><div class="bar"><i style="width:82%"></i></div>'},
+ {h:'NOW PLAYING',body:'<b style="font-size:16px">Back in Black</b><small>샘플 곡 표시</small>'},
+ {h:'MEMO',body:'<small>핀치로 잡고<br>원하는 곳에 놓기</small>'},
+ {h:'ARC REACTOR',body:'<b id="arc">98%</b><small>output stable</small>'},
 ];
 const panels=defs.map((d,i)=>{
  const el=document.createElement('div');el.className='p';el.innerHTML='<h3>'+d.h+'</h3>'+d.body;wrap.appendChild(el);
  const cols=W<600?2:3,col=i%cols,row=Math.floor(i/cols);
- // us: 사용자가 두 손으로 정한 크기, rot: 사용자가 정한 회전 각도
  const p={el,x:W*(0.08+col*(0.84/cols)),y:H*0.16+row*150,s:1,ts:1,us:1,rot:0,rx:0,ry:0,z:i,grabbedBy:null,second:null};
  el.addEventListener('dblclick',()=>{p.us=1;p.rot=0}); // 두 번 탭하면 원래 크기로
  return p;
 });
 let zTop=panels.length;
-const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}};
-const place=p=>{p.el.style.transform=`translate(${p.x}px,${p.y}px) perspective(600px) rotateX(${p.rx}deg) rotateY(${p.ry}deg) rotate(${p.rot}deg) scale(${p.s*p.us})`;p.el.style.zIndex=p.z};
+const place=p=>{p.el.style.transform=`translate(${p.x}px,${p.y}px) perspective(600px) rotateX(${p.rx}deg) rotateY(${p.ry}deg) rotate(${p.rot}deg) scale(${p.s*p.us*GS})`;p.el.style.zIndex=p.z};
 panels.forEach(place);
 // 손 h가 잡을 수 있는 패널: 아무도 안 잡은 패널, 또는 다른 손 하나만 잡고 있는 패널
 const hit=(x,y,h)=>{let best=null;for(const p of panels){
@@ -87,78 +107,71 @@ const hit=(x,y,h)=>{let best=null;for(const p of panels){
  const r=p.el.getBoundingClientRect();if(x>=r.left-14&&x<=r.right+14&&y>=r.top-14&&y<=r.bottom+14&&(!best||p.z>best.z))best=p}return best};
 
 setInterval(()=>{const d=new Date();
- document.getElementById('tm').textContent=d.toTimeString().slice(0,8);
- document.getElementById('dt').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
- document.getElementById('cpu').style.width=(30+Math.random()*50)+'%';
- document.getElementById('arc').textContent=(96+Math.random()*3.9).toFixed(1)+'%';},500);
+ $('tm').textContent=d.toTimeString().slice(0,8);
+ $('dt').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
+ $('cpu').style.width=(30+Math.random()*50)+'%';
+ $('arc').textContent=(96+Math.random()*3.9).toFixed(1)+'%';},500);
 
-/* ---------- 손 상태 ---------- */
-// 각 손마다: 부드럽게 만든 커서, 핀치 여부, 잡은 패널, 잡은 지점 오프셋
-const hands=[{},{}].map(()=>({x:0,y:0,on:false,pinch:false,grab:null,ox:0,oy:0,px:0,py:0,lost:0}));
-const ON=0.32,OFF=0.48; // 핀치 판정 히스테리시스(손 크기로 정규화한 거리)
-
-function toScreen(lm){ // object-fit:cover + 좌우 반전 보정
+/* ---------- 좌표 변환 ---------- */
+// 영상은 object-fit:cover + 좌우 반전 + 거대화 확대(K)로 그려지므로, 랜드마크도 같은 변환을 거친다
+function toScreen(lm){
  const vw=v.videoWidth||640,vh=v.videoHeight||480,sc=Math.max(W/vw,H/vh),dw=vw*sc,dh=vh*sc;
- return [(W-dw)/2+(1-lm.x)*dw,(H-dh)/2+lm.y*dh];
+ const x=(W-dw)/2+(1-lm.x)*dw,y=(H-dh)/2+lm.y*dh;
+ return [W/2+(x-W/2)*K,H/2+(y-H/2)*K];
 }
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const BONES=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 
-function onResults(res){
+/* ---------- 손 ---------- */
+const hands=[{},{}].map(()=>({x:0,y:0,on:false,pinch:false,grab:null,ox:0,oy:0,px:0,py:0,lost:0}));
+const ON=0.32,OFF=0.48; // 핀치 판정 히스테리시스(손 크기로 정규화한 거리)
+
+function onHands(list){
  ctx.clearRect(0,0,W,H);
- const list=res.multiHandLandmarks||[];
  hands.forEach(h=>h.seen=false);
- list.forEach((lm,k)=>{
-  // 화면상 가장 가까운 손 슬롯에 배정해서, 두 손이 서로 바뀌지 않게 한다
+ for(const lm of list){
   const [cx,cy]=toScreen({x:(lm[4].x+lm[8].x)/2,y:(lm[4].y+lm[8].y)/2});
-  let slot=hands.filter(h=>!h.seen).sort((a,b)=>(a.on?Math.hypot(a.x-cx,a.y-cy):1e9)-(b.on?Math.hypot(b.x-cx,b.y-cy):1e9))[0];
+  // 화면상 가장 가까운 손 슬롯에 배정해서 두 손이 서로 바뀌지 않게 한다
+  const slot=hands.filter(h=>!h.seen).sort((a,b)=>(a.on?Math.hypot(a.x-cx,a.y-cy):1e9)-(b.on?Math.hypot(b.x-cx,b.y-cy):1e9))[0];
+  if(!slot)break;
   slot.seen=true;
-  const size=dist(lm[0],lm[5])+1e-6, r=dist(lm[4],lm[8])/size;
+  const r=dist(lm[4],lm[8])/(dist(lm[0],lm[5])+1e-6);
   if(!slot.on){slot.x=cx;slot.y=cy}
   slot.on=true;slot.lost=0;
-  const a=0.45;slot.x+= (cx-slot.x)*a;slot.y+=(cy-slot.y)*a; // 떨림 줄이기
-  const was=slot.pinch;
-  slot.pinch=was?r<OFF:r<ON;
-  // 뼈대 그리기
+  slot.x+=(cx-slot.x)*.45;slot.y+=(cy-slot.y)*.45; // 떨림 줄이기
+  slot.pinch=slot.pinch?r<OFF:r<ON;
   const pts=lm.map(toScreen);
-  ctx.lineWidth=2;ctx.strokeStyle='rgba(95,243,255,.55)';ctx.beginPath();
+  ctx.lineWidth=2;ctx.strokeStyle=giant?'rgba(255,140,80,.6)':'rgba(95,243,255,.55)';ctx.beginPath();
   for(const[i,j]of BONES){ctx.moveTo(...pts[i]);ctx.lineTo(...pts[j])}ctx.stroke();
-  ctx.fillStyle='rgba(95,243,255,.9)';for(const q of pts){ctx.beginPath();ctx.arc(q[0],q[1],2.5,0,7);ctx.fill()}
- });
+  ctx.fillStyle=giant?'#ffb547':'rgba(95,243,255,.9)';for(const q of pts){ctx.beginPath();ctx.arc(q[0],q[1],2.5,0,7);ctx.fill()}
+ }
  hands.forEach(h=>{if(!h.seen&&h.on&&++h.lost>4){h.on=false;h.pinch=false}});
  update();
+ checkBite(list);
 }
 
 function update(){
  panels.forEach(p=>p.el.classList.remove('hov'));
- // 1) 잡기와 놓기
  hands.forEach(h=>{
   if(!h.on){release(h);return}
   if(h.pinch&&!h.grab){
    const p=hit(h.x,h.y,h);
-   if(p&&!p.grabbedBy){ // 첫 번째 손: 옮기기
-    h.grab=p;p.grabbedBy=h;p.z=++zTop;h.ox=p.x-h.x;h.oy=p.y-h.y;p.ts=1.12;p.el.classList.add('grab');buzz();
-   }else if(p){ // 두 번째 손: 크기·회전 모드로 전환
-    h.grab=p;p.second=h;startTwo(p);p.el.classList.add('two');buzz();
-   }
+   if(p&&!p.grabbedBy){h.grab=p;p.grabbedBy=h;p.z=++zTop;h.ox=p.x-h.x;h.oy=p.y-h.y;p.ts=1.12;p.el.classList.add('grab');buzz(15)}
+   else if(p){h.grab=p;p.second=h;startTwo(p);p.el.classList.add('two');buzz(15)}
   }else if(!h.pinch)release(h);
  });
- // 2) 잡힌 패널 움직이기
  for(const p of panels){
   const a=p.grabbedBy,b=p.second;
   if(a&&b){
    const d=Math.hypot(b.x-a.x,b.y-a.y),ang=Math.atan2(b.y-a.y,b.x-a.x);
-   let da=ang-p.a0;da=Math.atan2(Math.sin(da),Math.cos(da)); // -180°~180°로 정리
-   p.us=clamp(p.us0*d/p.d0,0.5,3.5);
-   p.rot=p.rot0+da*180/Math.PI;
-   p.x=(a.x+b.x)/2+p.mox;p.y=(a.y+b.y)/2+p.moy;
-   p.rx*=.8;p.ry*=.8;
+   let da=ang-p.a0;da=Math.atan2(Math.sin(da),Math.cos(da));
+   p.us=clamp(p.us0*d/p.d0,0.5,3.5);p.rot=p.rot0+da*180/Math.PI;
+   p.x=(a.x+b.x)/2+p.mox;p.y=(a.y+b.y)/2+p.moy;p.rx*=.8;p.ry*=.8;
   }else if(a){
    const vx=a.x-a.px,vy=a.y-a.py;
    p.x=a.x+a.ox;p.y=a.y+a.oy;p.ry=clamp(vx*1.2,-25,25);p.rx=clamp(-vy*1.2,-25,25);
   }
  }
- // 3) 커서, 두 손 연결선, 상태 표시
  hands.forEach(h=>{
   if(!h.on)return;
   if(!h.grab){const p=hit(h.x,h.y,h);if(p)p.el.classList.add('hov')}
@@ -181,13 +194,11 @@ function update(){
  hud.textContent=!n?'손을 화면에 비춰 주세요':two?'두 손: 벌리면 확대, 모으면 축소, 돌리면 회전':
   g?`패널 ${g}개 잡는 중 · 다른 손으로도 집으면 크기 조절`:`손 ${n}개 인식 · 핀치로 잡기`;
 }
-// 두 손 모드 시작 시점의 거리·각도·크기를 기준으로 저장
 function startTwo(p){
  const a=p.grabbedBy,b=p.second,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
  p.d0=Math.max(30,Math.hypot(b.x-a.x,b.y-a.y));p.a0=Math.atan2(b.y-a.y,b.x-a.x);
  p.us0=p.us;p.rot0=p.rot;p.mox=p.x-mx;p.moy=p.y-my;
 }
-// 한 손만 남으면, 남은 손 기준으로 오프셋을 다시 잡아서 패널이 튀지 않게 한다
 const rebase=(h,p)=>{if(h){h.ox=p.x-h.x;h.oy=p.y-h.y}};
 function release(h){
  const p=h.grab;if(!p)return;h.grab=null;
@@ -198,35 +209,134 @@ function release(h){
  }
 }
 
-// 패널 애니메이션(크기·기울기 복원)
-(function anim(){for(const p of panels){p.s+=(p.ts-p.s)*.25;if(!p.grabbedBy){p.rx*=.85;p.ry*=.85}
- p.x=Math.max(-40,Math.min(W-110,p.x));p.y=Math.max(-20,Math.min(H-80,p.y));place(p)}requestAnimationFrame(anim)})();
+/* ---------- 얼굴(입) + 깨물기 판정 ---------- */
+let face=null; // {x,y: 입 중심 화면 좌표, w: 얼굴 폭(px), jaw: 입 벌림 0~1, t}
+function onFace(res){
+ const lm=res.faceLandmarks&&res.faceLandmarks[0];
+ if(!lm){ // 손이 입을 가려 얼굴을 놓친 경우: 직전에 '입 벌림 + 손 근접'이었다면 깨문 것으로 본다
+  if(face&&bite.armed&&performance.now()-bite.armed<700&&bite.near)fireBite();
+  face=null;return;
+ }
+ const cats=res.faceBlendshapes&&res.faceBlendshapes[0]?res.faceBlendshapes[0].categories:[];
+ const jc=cats.find(c=>c.categoryName==='jawOpen');
+ const m=toScreen({x:(lm[13].x+lm[14].x)/2,y:(lm[13].y+lm[14].y)/2}),a=toScreen(lm[234]),b=toScreen(lm[454]);
+ face={x:m[0],y:m[1],w:Math.hypot(a[0]-b[0],a[1]-b[1]),jaw:jc?jc.score:0,t:performance.now()};
+}
+const bite={armed:0,near:false,nearT:0};
+const OPEN=0.32,CLOSED=0.12;
+function checkBite(list){
+ if(!face||performance.now()-face.t>500)return;
+ const now=performance.now(),R=face.w*0.5;
+ let near=false;
+ for(const lm of list)for(const i of [0,1,2,4,5,6,8,9,10,13,17]){const q=toScreen(lm[i]);if(Math.hypot(q[0]-face.x,q[1]-face.y)<R){near=true;break}}
+ bite.near=near;if(near)bite.nearT=now;
+ if(near&&face.jaw>OPEN)bite.armed=now;
+ else if(bite.armed&&face.jaw<CLOSED&&now-bite.nearT<400&&now-bite.armed<1500)fireBite();
+ // 입 주변 표시: 파랑(대기) → 노랑(손 근접) → 주황(입 벌림, 준비 완료)
+ const ready=bite.armed&&now-bite.armed<1500;
+ ctx.beginPath();ctx.setLineDash([4,6]);ctx.lineWidth=2;
+ ctx.strokeStyle=ready?'#ff6a2b':near?'#ffb547':'rgba(95,243,255,.45)';
+ ctx.arc(face.x,face.y,R,0,7);ctx.stroke();ctx.setLineDash([]);
+ hud.textContent+=` · 입 ${Math.round(face.jaw*100)}%${ready?' · 지금 깨무세요!':''}`;
+}
+function fireBite(){
+ bite.armed=0;
+ const now=performance.now();
+ if(giant){if(now-giant.t0>2500)giant.end=now;return} // 거대화 중 다시 깨물면 해제
+ const x=face?face.x:W/2,y=face?face.y:H*.45;
+ transformGiant(x,y);
+}
 
-/* ---------- 터치 백업(손 인식 없이도 테스트) ---------- */
+/* ---------- 거대화 연출 ---------- */
+let giant=null,rings=[],parts=[];
+function retrig(cls){document.body.classList.remove('shake','step');void document.body.offsetWidth;document.body.classList.add(cls)}
+function transformGiant(x,y){
+ const now=performance.now();
+ giant={t0:now,end:now+9000,x,y,step:now+1900};
+ $('flash').classList.remove('on');void $('flash').offsetWidth;$('flash').classList.add('on');
+ retrig('shake');buzz([80,40,250]);
+ v.classList.add('giant');banner.classList.add('on');
+ for(let i=0;i<4;i++)rings.push({x,y,t0:now+i*140,c:i%2?'255,181,71':'255,106,43'});
+ for(let i=0;i<160;i++){const a=Math.random()*Math.PI*2,s=2+Math.random()*11;
+  parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-2,life:1,d:.008+Math.random()*.018,r:1.5+Math.random()*3.5,c:Math.random()<.3?'255,255,255':Math.random()<.5?'255,181,71':'255,106,43'})}
+}
+function fxFrame(now){
+ bx.clearRect(0,0,W,H);
+ let tk=1,tg=1;
+ if(giant){
+  const e=now-giant.t0;
+  if(now<giant.end){
+   const k=clamp((e-250)/1600,0,1),ease=1-Math.pow(1-k,3);
+   tk=1+1.1*ease;tg=1-0.58*ease;
+   scl.textContent='×'+(1+14*ease).toFixed(1);
+   if(now>giant.step){retrig('step');buzz(35);giant.step=now+1300;
+    rings.push({x:W/2,y:H*.92,t0:now,c:'255,181,71',flat:true})}
+   if(e<450){ // 입에서 터지는 섬광
+    const g=bx.createRadialGradient(giant.x,giant.y,0,giant.x,giant.y,Math.max(W,H)*(.2+e/600));
+    g.addColorStop(0,`rgba(255,240,200,${.9*(1-e/450)})`);g.addColorStop(1,'rgba(255,106,43,0)');
+    bx.fillStyle=g;bx.fillRect(0,0,W,H);
+   }
+  }else{giant=null;v.classList.remove('giant');banner.classList.remove('on')}
+ }
+ K+=(tk-K)*.07;GS+=(tg-GS)*.08;
+ v.style.transform=`scaleX(-1) scale(${K})`;
+ rings=rings.filter(r=>{const e=now-r.t0;if(e<0)return true;const t=e/900;if(t>1)return false;
+  const R=(r.flat?.6:1)*Math.max(W,H)*(.08+t*.9);
+  bx.beginPath();bx.lineWidth=(r.flat?3:8)*(1-t)+1;bx.strokeStyle=`rgba(${r.c},${1-t})`;bx.shadowColor=`rgb(${r.c})`;bx.shadowBlur=20;
+  if(r.flat)bx.ellipse(r.x,r.y,R,R*.18,0,0,7);else bx.arc(r.x,r.y,R,0,7);bx.stroke();bx.shadowBlur=0;return true});
+ parts=parts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=.97;p.vy=p.vy*.97+.12;p.life-=p.d;if(p.life<=0)return false;
+  bx.beginPath();bx.fillStyle=`rgba(${p.c},${p.life})`;bx.arc(p.x,p.y,p.r*(.5+p.life),0,7);bx.fill();return true});
+}
+
+/* ---------- 메인 애니메이션 루프 ---------- */
+(function anim(now){
+ now=now||performance.now();
+ for(const p of panels){p.s+=(p.ts-p.s)*.25;if(!p.grabbedBy){p.rx*=.85;p.ry*=.85}
+  p.x=clamp(p.x,-40,W-110);p.y=clamp(p.y,-20,H-80);place(p)}
+ fxFrame(now);
+ requestAnimationFrame(anim);
+})();
+
+/* ---------- 터치 백업 ---------- */
 let tp=null,tox=0,toy=0;
-addEventListener('pointerdown',e=>{const p=hit(e.clientX,e.clientY);if(p&&!p.grabbedBy){tp=p;p.z=++zTop;tox=p.x-e.clientX;toy=p.y-e.clientY;p.ts=1.08}});
+addEventListener('pointerdown',e=>{if(e.target.id==='test')return;const p=hit(e.clientX,e.clientY);if(p&&!p.grabbedBy){tp=p;p.z=++zTop;tox=p.x-e.clientX;toy=p.y-e.clientY;p.ts=1.08}});
 addEventListener('pointermove',e=>{if(tp){tp.x=e.clientX+tox;tp.y=e.clientY+toy}});
 addEventListener('pointerup',()=>{if(tp){tp.ts=1;tp=null}});
+$('test').onclick=()=>{if(giant)giant.end=performance.now();else transformGiant(face?face.x:W/2,face?face.y:H*.45)};
 
 /* ---------- 시작 ---------- */
-document.getElementById('go').onclick=async()=>{
- const err=document.getElementById('err');
+async function makeModels(delegate){
+ const fs=await FilesetResolver.forVisionTasks(WASM);
+ const hand=await HandLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:HAND_MODEL,delegate},runningMode:'VIDEO',numHands:2,
+  minHandDetectionConfidence:.6,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
+ const fc=await FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:FACE_MODEL,delegate},runningMode:'VIDEO',numFaces:1,
+  outputFaceBlendshapes:true});
+ return [hand,fc];
+}
+$('go').onclick=async()=>{
+ const err=$('err');
  try{
-  if(!window.Hands)throw new Error('MediaPipe 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
-  err.textContent='카메라와 손 인식 모델을 준비하는 중입니다…';err.style.color='#5ff3ff';
+  if(!window.isSecureContext)throw new Error('카메라는 https 주소에서만 열립니다.');
+  err.style.color='#5ff3ff';err.textContent='카메라와 손·얼굴 인식 모델을 준비하는 중입니다…';
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
   v.srcObject=stream;await v.play();
-  const hm=new Hands({locateFile:f=>MP+f});
-  hm.setOptions({maxNumHands:2,modelComplexity:0,minDetectionConfidence:0.6,minTrackingConfidence:0.5});
-  hm.onResults(onResults);
-  await hm.initialize();
-  document.getElementById('start').remove();
-  const loop=async()=>{if(v.readyState>=2)await hm.send({image:v});requestAnimationFrame(loop)};loop();
+  let models;
+  try{models=await makeModels('GPU')}catch(e){models=await makeModels('CPU')}
+  const [hand,fc]=models;
+  $('start').remove();
+  let last=-1,fr=0;
+  const loop=()=>{
+   if(v.readyState>=2&&v.currentTime!==last){
+    last=v.currentTime;const t=performance.now();
+    onHands(hand.detectForVideo(v,t).landmarks||[]);
+    if(fr++%2===0)onFace(fc.detectForVideo(v,t+1)); // 얼굴은 두 프레임에 한 번
+   }
+   requestAnimationFrame(loop);
+  };
+  loop();
  }catch(e){err.style.color='#ff8a7a';
-  err.textContent=(e.name==='NotAllowedError'?'카메라 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.':
-   !window.isSecureContext?'카메라는 https 주소에서만 열립니다. 아래 안내대로 https로 열어 주세요.':(e.message||e))}
+  err.textContent=e.name==='NotAllowedError'?'카메라 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.':(e.message||String(e))}
 };
-}
 </script>
 </body>
 </html>
