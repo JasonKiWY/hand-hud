@@ -12,17 +12,15 @@
 cd hand-hud
 git pull
 cd desktop-hands
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+conda create -p .env --override-channels -c conda-forge python=3.11 pip
+.env\python -m pip install -r requirements.txt
 ```
 
 ## 실행
 
 ```
-.venv\Scripts\activate
-python app.py --dry-run   # 먼저: 창은 그대로 두고 화면 표시만 확인
-python app.py             # 실제로 창을 움직임
+.env\python app.py --dry-run   # 먼저: 창은 그대로 두고 화면 표시만 확인
+.env\python app.py             # 실제로 창을 움직임
 ```
 
 처음 실행하면 손 인식 모델(약 8MB)을 한 번 내려받습니다.
@@ -48,4 +46,5 @@ python app.py             # 실제로 창을 움직임
 - 기본값으로 손은 외부 모니터 하나를 가리킵니다. 노트북 화면으로 창을 보낼 때는 "던지기"를 쓰거나 Ctrl+Alt+M으로 바꿉니다.
 - 관리자 권한으로 실행된 창은 Windows 보안 때문에 옮길 수 없습니다.
 - 마우스와 키보드는 건드리지 않고, 창 위치와 크기만 바꿉니다.
+- Anaconda 기본 파이썬으로 만든 venv에서는 Anaconda의 오래된 MSVC 런타임 DLL 때문에 PyQt6가 "DLL load failed"로 실패할 수 있습니다. 그래서 conda-forge 파이썬으로 별도 환경(.env)을 만듭니다.
 - `python test_engine.py`: 제스처 판단 로직 테스트(카메라 없이 실행 가능)
