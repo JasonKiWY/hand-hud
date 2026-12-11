@@ -45,4 +45,9 @@ copy /y requirements.txt ".env\installed.flag" >nul
 :run
 echo [3/3] Starting.  Ctrl+Alt+H pause / Ctrl+Alt+M switch monitor / Ctrl+Alt+Q quit
 "%PYEXE%" app.py %*
-if errorlevel 1 pause
+set "RC=%ERRORLEVEL%"
+if not "%RC%"=="0" (
+  echo.
+  echo [!] The program stopped with code %RC%. Details are in last_run.log next to start.bat.
+  pause
+)

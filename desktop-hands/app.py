@@ -14,7 +14,9 @@
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import os
+import traceback
 import pathlib
 import queue
 import signal
@@ -26,8 +28,51 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 MODEL_PATH = HERE / "hand_landmarker.task"
+LOG_PATH = HERE / "last_run.log"
 BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
          (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17), (17, 18), (18, 19), (19, 20)]
+
+
+class _Tee:
+    """콘솔과 로그 파일에 동시에 쓴다."""
+
+    def __init__(self, *streams):
+        self.streams = [s for s in streams if s is not None]
+
+    def write(self, data):
+        for s in self.streams:
+            try:
+                s.write(data)
+                s.flush()
+            except Exception:
+                pass
+
+    def flush(self):
+        pass
+
+
+def start_log():
+    f = open(LOG_PATH, "w", encoding="utf-8", buffering=1)
+    sys.stdout = _Tee(sys.__stdout__, f)
+    sys.stderr = _Tee(sys.__stderr__, f)
+    faulthandler.enable(f)   # 파이썬 밖(DLL 등)에서 강제 종료돼도 위치를 남긴다
+    print(f"실행 기록: {LOG_PATH}")
+
+
+def open_camera(cv2, idx):
+    """카메라 연결 방식을 차례로 시도한다. 노트북마다 잘 되는 방식이 다르다."""
+    for api, name in ((cv2.CAP_MSMF, "MSMF"), (cv2.CAP_DSHOW, "DSHOW"), (cv2.CAP_ANY, "기본")):
+        cap = cv2.VideoCapture(idx, api)
+        if cap.isOpened():
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+            ok, _ = cap.read()
+            if ok:
+                print(f"카메라 {idx}번 열림({name})")
+                return cap
+        print(f"카메라 {idx}번을 {name} 방식으로 열지 못했습니다.")
+        cap.release()
+    return None
 
 
 def ensure_model():
@@ -48,22 +93,29 @@ class Tracker(threading.Thread):
         self.running = True
 
     def run(self):
+        try:
+            self._run()
+        except Exception:
+            self.error = "손 인식 스레드 오류:\n" + traceback.format_exc()
+
+    def _run(self):
         import cv2
         import mediapipe as mp
         from mediapipe.tasks.python import vision
 
-        cap = cv2.VideoCapture(self.cam_index, cv2.CAP_DSHOW)
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-        if not cap.isOpened():
-            self.error = f"카메라 {self.cam_index}번을 열 수 없습니다. 다른 프로그램이 카메라를 쓰고 있는지 확인하세요."
+        cap = open_camera(cv2, self.cam_index)
+        if cap is None:
+            self.error = (f"카메라 {self.cam_index}번을 열 수 없습니다. 다른 프로그램(Zoom, 카메라 앱 등)이 카메라를 쓰고 있는지, "
+                          "Windows 설정 > 개인 정보 > 카메라에서 데스크톱 앱 접근이 켜져 있는지 확인하세요.")
             return
+        print("손 인식 모델 불러오는 중…")
         opts = vision.HandLandmarkerOptions(
             base_options=mp.tasks.BaseOptions(model_asset_path=str(MODEL_PATH)),
             running_mode=vision.RunningMode.VIDEO, num_hands=2,
             min_hand_detection_confidence=0.6, min_hand_presence_confidence=0.5, min_tracking_confidence=0.5)
         seq, last_ts, t_prev = 0, -1, time.monotonic()
         with vision.HandLandmarker.create_from_options(opts) as lmk:
+            print("손 인식 시작")
             while self.running:
                 ok, frame = cap.read()
                 if not ok:
@@ -221,6 +273,7 @@ def main():
     ap.add_argument("--monitor", type=int, default=None, help="손이 가리킬 모니터 번호(왼쪽부터 1, 2, …)")
     ap.add_argument("--no-preview", action="store_true", help="오른쪽 아래 카메라 미리보기를 숨김")
     a = ap.parse_args()
+    start_log()
 
     from win_backend import DryRunBackend, Win32Backend, set_dpi_awareness
     set_dpi_awareness()
@@ -257,8 +310,9 @@ def main():
         while not hq.empty():
             cmd = hq.get()
             if cmd == "quit":
+                print("Ctrl+Alt+Q: 종료합니다.")
                 tracker.running = False
-                app.quit()
+                app.exit(0)
                 return
             if cmd == "pause":
                 engine.toggle_pause(now)
@@ -266,7 +320,7 @@ def main():
                 engine.next_target(now)
         if tracker.error:
             print(tracker.error)
-            app.quit()
+            app.exit(2)
             return
         seq, hands, aspect, _ = tracker.latest
         if seq != state["seq"]:
@@ -282,4 +336,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception:
+        traceback.print_exc()
+        sys.exit(1)
