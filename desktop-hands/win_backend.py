@@ -108,7 +108,7 @@ class Win32Backend:
     def prepare_grab(self, hwnd):
         """잡기 직전: 최대화돼 있으면 원래 크기로 되돌리고 맨 앞으로 가져온다."""
         before = win32gui.GetWindowRect(hwnd)
-        was_max = bool(win32gui.IsZoomed(hwnd))
+        was_max = bool(user32.IsZoomed(hwnd))
         if was_max:
             win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
         self._bring_front(hwnd)
@@ -135,7 +135,7 @@ class Win32Backend:
         win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
 
     def toggle_maximize(self, hwnd):
-        if win32gui.IsZoomed(hwnd):
+        if user32.IsZoomed(hwnd):
             win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
             return "restore"
         win32gui.ShowWindow(hwnd, win32con.SW_MAXIMIZE)
