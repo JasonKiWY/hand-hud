@@ -51,12 +51,37 @@ class _Tee:
         pass
 
 
+_LOG = None
+_seen_errors: set = set()
+
+
+def log_error(where, exc_info=None):
+    """오류 내용을 로그 파일과 콘솔에 직접 쓴다(같은 오류는 한 번만)."""
+    text = "".join(traceback.format_exception(*(exc_info or sys.exc_info())))
+    key = (where, text)
+    if key in _seen_errors:
+        return
+    _seen_errors.add(key)
+    msg = f"\n[오류: {where}]\n{text}"
+    for s in (_LOG, sys.__stderr__):
+        try:
+            s.write(msg)
+            s.flush()
+        except Exception:
+            pass
+
+
 def start_log():
-    f = open(LOG_PATH, "w", encoding="utf-8", buffering=1)
-    sys.stdout = _Tee(sys.__stdout__, f)
-    sys.stderr = _Tee(sys.__stderr__, f)
-    faulthandler.enable(f)   # 파이썬 밖(DLL 등)에서 강제 종료돼도 위치를 남긴다
+    global _LOG
+    _LOG = open(LOG_PATH, "w", encoding="utf-8", buffering=1)
+    sys.stdout = _Tee(sys.__stdout__, _LOG)
+    sys.stderr = _Tee(sys.__stderr__, _LOG)
+    faulthandler.enable(_LOG)   # 파이썬 밖(DLL 등)에서 강제 종료돼도 위치를 남긴다
+    sys.excepthook = lambda *ei: log_error("처리되지 않은 오류", ei)
+    threading.excepthook = lambda a: log_error(f"스레드 {a.thread.name if a.thread else ''}", (a.exc_type, a.exc_value, a.exc_traceback))
+    import platform
     print(f"실행 기록: {LOG_PATH}")
+    print(f"Python {platform.python_version()} / {platform.platform()}")
 
 
 def open_camera(cv2, idx):
@@ -197,6 +222,14 @@ def build_overlays(engine, backend, tracker):
 
         def paintEvent(self, _e):
             p = QPainter(self)
+            try:
+                self._paint(p)
+            except Exception:
+                log_error(f"화면 그리기(모니터 {self.idx + 1})")
+            finally:
+                p.end()
+
+        def _paint(self, p):
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             e = engine
             # 커서 아래 창 테두리
@@ -229,7 +262,6 @@ def build_overlays(engine, backend, tracker):
                     p.drawArc(QRectF(c.x() - 32, c.y() - 32, 64, 64), 90 * 16, int(-h.prog * 360 * 16))
             if self.idx == e.target or (e.cfg.span and self.idx == 0):
                 self.paint_status(p)
-            p.end()
 
         def paint_status(self, p):
             e, w = engine, self.width()
@@ -306,6 +338,12 @@ def main():
     state = {"seq": 0}
 
     def tick():
+        try:
+            _tick()
+        except Exception:
+            log_error("제스처 처리")
+
+    def _tick():
         now = time.monotonic()
         while not hq.empty():
             cmd = hq.get()
